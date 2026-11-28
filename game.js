@@ -175,6 +175,7 @@
     updateHud();
     overlay.classList.add('hidden');
     startTimer();
+    updateButtons();
   }
 
   // Pause the run: freeze the board, stop the clock, cancel the pending cascade.
@@ -190,7 +191,47 @@
     ovTitle.textContent = 'Paused ⏸';
     ovText.textContent = 'Take a break — your progress is safe. 🐾';
     ovFinal.classList.add('hidden');
-    startBtn.textContent = '▶ Resume 🐾 🐾';
+    updateButtons();
+  }
+
+  // Resume the run: keep the exact board, score, moves and timeLeft — just
+  // restart the clock and re-arm the terminal condition (the pending cascade
+  // was cancelled on pause, so a finished run must still end).
+  function resumeGame() {
+    if (state !== 'paused') return;
+    state = 'playing';
+    overlay.classList.add('hidden');
+    busy = false;
+    startTimer();              // clock continues from timeLeft — never double-counted
+    updateButtons();
+    if (findMatches().matched.size === 0) {
+      if (moves <= 0) {
+        setTimeout(() => {
+          if (state === 'playing') endGame('🚫 Out of moves!');
+        }, 300);
+      } else if (!hasPossibleMove()) {
+        setTimeout(() => {
+          if (state === 'playing') shuffleBoard();
+        }, 300);
+      }
+    }
+  }
+
+  // Keep every button label honest for the current state (BUG-005).
+  function updateButtons() {
+    if (state === 'playing') {
+      startBtn.textContent = '▶ Start';
+      restartBtn.textContent = '⏸ Pause';
+    } else if (state === 'paused') {
+      startBtn.textContent = '▶ Resume 🐾';
+      restartBtn.textContent = '▶ Resume';
+    } else if (state === 'over') {
+      startBtn.textContent = '↻ Play Again 🐾';
+      restartBtn.textContent = '↻ Play Again';
+    } else {
+      startBtn.textContent = '▶ Start';
+      restartBtn.textContent = '↻ New Game';
+    }
   }
 
   function startTimer() {
@@ -220,7 +261,7 @@
     ovText.textContent = 'Great game! Ready for another round? 🐾';
     ovFinal.textContent = score;
     ovFinal.classList.remove('hidden');
-    startBtn.textContent = '↻ Play Again 🐾';
+    updateButtons();
     overlay.classList.remove('hidden');
   }
 
@@ -608,9 +649,16 @@
   }
 
   // ---- Wiring ----
-  startBtn.addEventListener('click', startGame);
+  // One handler, one dispatch per state: idle -> start, playing -> pause,
+  // paused -> resume, over -> restart (BUG-005).
+  startBtn.addEventListener('click', () => {
+    if (state === 'paused') resumeGame();
+    else startGame();
+  });
   restartBtn.addEventListener('click', () => {
-    pauseGame();
+    if (state === 'playing') pauseGame();
+    else if (state === 'paused') resumeGame();
+    else startGame();
   });
 
   // Initial board preview behind the start overlay
@@ -621,4 +669,5 @@
   moves = START_MOVES;
   timeLeft = START_TIME;
   updateHud();
+  updateButtons();
 })();

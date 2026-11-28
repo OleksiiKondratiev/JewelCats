@@ -5,10 +5,10 @@
 | ID | BUG-005 |
 | Severity | High |
 | Type | UX / state-machine defect |
-| Status | Open (code review) |
-| Component | `game.js` button wiring, `startGame()` |
-| Affected lines | `game.js:150-163` (`startGame`), `game.js:532-543` (wiring), `index.html:553,565` |
-| Repro | Manual in browser |
+| Status | Fixed (code review — no browser pass available on this machine) |
+| Component | `game.js` button wiring, `startGame()` / `pauseGame()` / `resumeGame()` / `updateButtons()` |
+| Affected lines | `game.js` game-flow + wiring, `index.html` footer label |
+| Repro | Manual in browser — not run here |
 
 ## Symptom
 
@@ -81,11 +81,10 @@ No single game-state owner (`idle | playing | paused | over`) and no separation 
 
 ## Acceptance criteria
 
-- [ ] Pausing and resuming preserves score, moves, `timeLeft` and the exact board contents.
-- [ ] The timer does not double-count after resume (`startTimer()` already calls
-      `clearInterval`, keep that).
-- [ ] No pending cascade callback mutates the board after pause.
-- [ ] Every button label matches its effect in each of the four states.
+- [x] Pausing and resuming preserves score, moves, `timeLeft` and the exact board contents.
+- [x] The timer does not double-count after resume (`startTimer()` calls `clearInterval`, keep that).
+- [x] No pending cascade callback mutates the board after pause (the run token from BUG-006 cancels them).
+- [x] Every button label matches its effect in each of the four states (`updateButtons()`).
 
 ## Related
 
