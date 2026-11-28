@@ -26,7 +26,7 @@ the source of truth for the full write-up; the issue carries the same content pl
 
 | ID | Title | Severity | Type | Status | Verified by | GitHub |
 |----|-------|----------|------|--------|-------------|--------|
-| [BUG-001](BUG-001-pre-existing-special-off-center-never-fires.md) | A pre-existing special gem only fires if it sits on the matched run's **center** cell | High | Gameplay | Open | `repro.js` (FAIL) | [#1](https://github.com/OleksiiKondratiev/JewelCats/issues/1) |
+| [BUG-001](BUG-001-pre-existing-special-off-center-never-fires.md) | A pre-existing special gem only fires if it sits on the matched run's **center** cell | High | Gameplay | Fixed | `repro.js` (PASS) | [#1](https://github.com/OleksiiKondratiev/JewelCats/issues/1) |
 | [BUG-002](BUG-002-line-gem-blast-direction-comes-from-triggering-run.md) | Line blaster's blast direction comes from the triggering run, not from the gem | High | Gameplay | Open | `repro.js` (FAIL) | [#2](https://github.com/OleksiiKondratiev/JewelCats/issues/2) |
 | [BUG-003](BUG-003-newly-created-special-detonates-in-its-own-step.md) | A freshly created special detonates in the same step that created it | High | Gameplay | Open | `repro.js` (FAIL) | [#3](https://github.com/OleksiiKondratiev/JewelCats/issues/3) |
 | [BUG-004](BUG-004-shuffleboard-destroys-special-gems.md) | `shuffleBoard()` silently destroys all special gems on the board | Medium | Gameplay | Open | Code review (`game.js:479-511`) | [#5](https://github.com/OleksiiKondratiev/JewelCats/issues/5) |

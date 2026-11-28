@@ -120,22 +120,34 @@
   }
 
   // ---- Special gem area clears ----
-  function collectSpecialClears(specials, matched, grid, size) {
+  // A special gem detonates when it is PART of a match, so the source of truth is
+  // the `matched` cell set — never the run metadata from findMatches(), which only
+  // describes where a NEW special would be born (that is a different question,
+  // see BUG-001). Blast geometry: `bomb` -> its 3x3 block; `line` -> along the
+  // gem's own `dir` ('h' = whole row, 'v' = whole column). A line gem with no
+  // recorded orientation clears row AND column — recording the orientation on the
+  // gem is BUG-002.
+  function collectSpecialClears(matched, grid, size) {
     const extra = new Set();
-    for (const sp of specials) {
-      const r = sp.r, c = sp.c;
-      const gem = grid[r][c];
-      if (gem?.special === 'line') {
-        if (sp.dir === 'h') {
-          for (let c2 = 0; c2 < size; c2++) extra.add(key(r, c2));
-        } else {
-          for (let r2 = 0; r2 < size; r2++) extra.add(key(r2, c));
-        }
-      } else if (gem?.special === 'bomb') {
+    if (!matched || !grid) return extra;
+    for (const k of matched) {
+      const [r, c] = k.split('-').map(Number);
+      const gem = grid[r]?.[c];
+      if (!gem || !gem.special) continue;
+      if (gem.special === 'bomb') {
         for (let dr = -1; dr <= 1; dr++) {
           for (let dc = -1; dc <= 1; dc++) {
             const nr = r + dr, nc = c + dc;
             if (inBounds(nr, nc, size)) extra.add(key(nr, nc));
+          }
+        }
+      } else if (gem.special === 'line') {
+        const dirs = gem.dir === 'h' ? ['h'] : gem.dir === 'v' ? ['v'] : ['h', 'v'];
+        for (const d of dirs) {
+          if (d === 'h') {
+            for (let c2 = 0; c2 < size; c2++) extra.add(key(r, c2));
+          } else {
+            for (let r2 = 0; r2 < size; r2++) extra.add(key(r2, c));
           }
         }
       }

@@ -27,13 +27,13 @@ function check(bugId, label, cond, detail) {
   if (!ok) failing++;
 }
 
-// Mirror of game.js resolveBoard() lines 363-384 (special placement + clear set).
+// Mirror of game.js resolveBoard() (special placement + clear set).
 function simulateResolve(grid, specials, matched) {
   for (const sp of specials) {
     if (sp.len >= 5) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb' };
     else if (sp.len === 4) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line' };
   }
-  const extra = E.collectSpecialClears(specials, matched, grid, 8);
+  const extra = E.collectSpecialClears(matched, grid, 8);
   const clearAll = new Set([...matched, ...extra]);
   for (const sp of specials) if (sp.len >= 4) clearAll.delete(E.key(sp.r, sp.c));
   return { extra, clearAll };
@@ -44,24 +44,25 @@ function simulateResolve(grid, specials, matched) {
   const g = E.makeGrid(8, base);
   g[0][0] = E.gem(1, 'line'); g[0][1] = E.gem(1); g[0][2] = E.gem(1); // run of 3, special at col 0
   const { matched, specials } = E.findMatches(g, 8);
-  const extra = E.collectSpecialClears(specials, matched, g, 8);
+  const extra = E.collectSpecialClears(matched, g, 8);
   const rowCleared = [0, 1, 2, 3, 4, 5, 6, 7].every((c) => extra.has('0-' + c));
   check('BUG-001', 'line gem at the END of a matched run clears its row', rowCleared,
-    `specials=${JSON.stringify(specials)} extraClear.size=${extra.size} (expected 8)`);
+    `matched=${JSON.stringify(Array.from(matched).sort())} specials=${JSON.stringify(specials)} extraClear.size=${extra.size} (expected all 8 cells of row 0)`);
 }
 
 // ---- BUG-002: a line gem must blast along ITS OWN orientation ----
 {
   const g = E.makeGrid(8, base);
   // Vertical run of 3 in col 4; the 'line' gem (created horizontally earlier) sits at the
-  // run's center (1,4), so collectSpecialClears() does see it and uses sp.dir = 'v'.
+  // run's center (1,4). Since BUG-001 was fixed the gem itself drives the blast, but it
+  // still carries no orientation, so it falls back to a cross (row AND column).
   g[0][4] = E.gem(2); g[1][4] = E.gem(2, 'line'); g[2][4] = E.gem(2);
   const { matched, specials } = E.findMatches(g, 8);
-  const extra = E.collectSpecialClears(specials, matched, g, 8);
+  const extra = E.collectSpecialClears(matched, g, 8);
   const rowCleared = [0, 1, 2, 3, 4, 5, 6, 7].every((c) => extra.has('1-' + c));
   const colCleared = [0, 1, 2, 3, 4, 5, 6, 7].every((r) => extra.has(r + '-4'));
   check('BUG-002', 'horizontal line gem cleared its ROW (not its column)', rowCleared && !colCleared,
-    `specials=${JSON.stringify(specials)} rowCleared=${rowCleared} colCleared=${colCleared} -> blast direction comes from the triggering run (sp.dir), not from the gem`);
+    `specials=${JSON.stringify(specials)} rowCleared=${rowCleared} colCleared=${colCleared} -> the gem carries no orientation of its own, so the blast falls back to a cross; BUG-002 wants gem.dir honoured (row only)`);
 }
 
 // ---- BUG-003: a special created in this step must NOT detonate in this step ----

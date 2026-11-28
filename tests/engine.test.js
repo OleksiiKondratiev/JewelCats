@@ -174,8 +174,8 @@ console.log('collectSpecialClears — line blaster clears a full row/col');
 {
   const g = E.makeGrid(8, () => E.gem((Math.random() * 6) | 0));
   g[2][3] = E.gem(1, 'line');
-  const specials = [{ r: 2, c: 3, type: 1, len: 4, dir: 'h' }];
-  const extra = E.collectSpecialClears(specials, new Set(), g, 8);
+  const matched = new Set([E.key(2, 3)]);
+  const extra = E.collectSpecialClears(matched, g, 8);
   let rowCleared = true;
   for (let c = 0; c < 8; c++) if (!extra.has('2-' + c)) rowCleared = false;
   assert(rowCleared, 'horizontal line blaster clears its entire row');
@@ -185,9 +185,47 @@ console.log('collectSpecialClears — bomb clears a 3x3 area');
 {
   const g = E.makeGrid(8, () => E.gem((Math.random() * 6) | 0));
   g[4][4] = E.gem(1, 'bomb');
-  const specials = [{ r: 4, c: 4, type: 1, len: 5, dir: 'v' }];
-  const extra = E.collectSpecialClears(specials, new Set(), g, 8);
+  const matched = new Set([E.key(4, 4)]);
+  const extra = E.collectSpecialClears(matched, g, 8);
   assert(extra.has('3-3') && extra.has('4-4') && extra.has('5-5'), 'bomb clears the surrounding 3x3');
+}
+
+console.log('collectSpecialClears — pre-existing line gem fires from the edge of a matched run');
+{
+  // Run of 5 (row 3, cols 2..6) with a pre-existing line gem embedded at the
+  // LEFT EDGE (col 2) — not at the run's center. The blast must fire from
+  // the cell the gem is physically in, not from the center.
+  const g = E.makeGrid(8, () => E.gem(5));
+  g[3][2] = E.gem(1, 'line');
+  g[3][3] = E.gem(1); g[3][4] = E.gem(1); g[3][5] = E.gem(1); g[3][6] = E.gem(1);
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.has('3-2') && matched.has('3-6'), 'the run of 5 is detected end to end');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  let rowCleared = true;
+  for (let c = 0; c < 8; c++) if (!extra.has(E.key(3, c))) rowCleared = false;
+  assert(rowCleared, 'the edge-embedded line gem fires and clears the whole row');
+}
+
+console.log('collectSpecialClears — line gem at the first cell of a matched 3-run clears its row');
+{
+  const g = E.makeGrid(8, () => E.gem(5));
+  g[1][0] = E.gem(1, 'line'); g[1][1] = E.gem(1); g[1][2] = E.gem(1); // run of 3, blaster at cell 0
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.has('1-0') && matched.has('1-2'), 'the run of 3 is detected end to end');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  let rowCleared = true;
+  for (let c = 0; c < 8; c++) if (!extra.has(E.key(1, c))) rowCleared = false;
+  assert(rowCleared, 'a line gem at the first cell of the run clears the whole row');
+}
+
+console.log('collectSpecialClears — bomb gem at the last cell of a matched run clears its 3x3');
+{
+  const g = E.makeGrid(8, () => E.gem(5));
+  g[4][5] = E.gem(1); g[4][6] = E.gem(1); g[4][7] = E.gem(1, 'bomb'); // run of 3, bomb at the last cell
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.has('4-5') && matched.has('4-7'), 'the run of 3 is detected end to end');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  assert(extra.has(E.key(3, 6)) && extra.has(E.key(4, 7)) && extra.has(E.key(5, 6)), 'the last-cell bomb clears its 3x3 block');
 }
 
 // ---------- Special persistence (regression: specials must survive their own match) ----------

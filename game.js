@@ -360,7 +360,8 @@
     score += gained;
     updateHud();
 
-    // Place specials before clearing
+    // Place specials before clearing. A created line blaster records its own
+    // orientation so the blast pass below can follow the gem, not the run.
     for (const sp of specials) {
       if (sp.len >= 5) {
         grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb' };
@@ -372,8 +373,8 @@
     // Show floating score
     showPopup(`+${gained}${chain > 0 ? `  x${chain + 1}` : ''}`);
 
-    // Trigger specials' area effects (collect extra cells to clear)
-    const extraClear = collectSpecialClears(specials, matched);
+    // Trigger specials' area effects: every matched cell holding a special detonates.
+    const extraClear = collectSpecialClears(matched);
 
     // Build the full set of cells to clear, but keep the birth cell of any newly
     // created special alive so it survives its own match. Only runs of length >= 4
@@ -407,22 +408,29 @@
     }, 240);
   }
 
-  function collectSpecialClears(specials, matched) {
+  // Mirror of engine.js collectSpecialClears() (BUG-008: this file still carries
+  // its own copy of the engine). A special gem detonates when it is part of a
+  // match, so iterate the matched cells, not the run metadata from findMatches().
+  function collectSpecialClears(matched) {
     const extra = new Set();
-    for (const sp of specials) {
-      const [r, c] = [sp.r, sp.c];
-      const gem = grid[r][c];
-      if (gem?.special === 'line') {
-        if (sp.dir === 'h') {
-          for (let c2 = 0; c2 < SIZE; c2++) extra.add(key(r, c2));
-        } else {
-          for (let r2 = 0; r2 < SIZE; r2++) extra.add(key(r2, c));
-        }
-      } else if (gem?.special === 'bomb') {
+    for (const k of matched) {
+      const [r, c] = k.split('-').map(Number);
+      const gem = grid[r]?.[c];
+      if (!gem || !gem.special) continue;
+      if (gem.special === 'bomb') {
         for (let dr = -1; dr <= 1; dr++) {
           for (let dc = -1; dc <= 1; dc++) {
             const nr = r + dr, nc = c + dc;
             if (inBounds(nr, nc)) extra.add(key(nr, nc));
+          }
+        }
+      } else if (gem.special === 'line') {
+        const dirs = gem.dir === 'h' ? ['h'] : gem.dir === 'v' ? ['v'] : ['h', 'v'];
+        for (const d of dirs) {
+          if (d === 'h') {
+            for (let c2 = 0; c2 < SIZE; c2++) extra.add(key(r, c2));
+          } else {
+            for (let r2 = 0; r2 < SIZE; r2++) extra.add(key(r2, c));
           }
         }
       }

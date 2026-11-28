@@ -5,10 +5,10 @@
 | ID | BUG-001 |
 | Severity | High |
 | Type | Gameplay defect |
-| Status | Open (reproduced) |
+| Status | Fixed (this commit) |
 | Component | `engine.js` `collectSpecialClears()`, `game.js` `collectSpecialClears()` |
 | Affected lines | `engine.js:123-144`, `game.js:410-431` (call site `game.js:376`) |
-| Repro | `node docs/bugs/repro.js` → `FAIL [BUG-001]` |
+| Repro | `node docs/bugs/repro.js` → `PASS [BUG-001]` |
 
 ## Symptom
 
@@ -90,10 +90,10 @@ Apply the same change to the copy in `game.js` — see BUG-008; ideally fix it o
 
 ## Acceptance criteria
 
-- [ ] `docs/bugs/repro.js` reports `PASS [BUG-001]`.
-- [ ] New unit test: a `line` gem at the first cell of a matched 3-run clears its whole row.
-- [ ] New unit test: a `bomb` gem at the last cell of a matched run clears its 3×3 block.
-- [ ] Existing tests (`node tests/engine.test.js`) stay green.
+- [x] `docs/bugs/repro.js` reports `PASS [BUG-001]`.
+- [x] New unit test: a `line` gem at the first cell of a matched 3-run clears its whole row.
+- [x] New unit test: a `bomb` gem at the last cell of a matched run clears its 3×3 block.
+- [x] Existing tests (`node tests/engine.test.js`) stay green.
 
 ## Related
 
