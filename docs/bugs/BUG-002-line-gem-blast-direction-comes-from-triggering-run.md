@@ -5,10 +5,10 @@
 | ID | BUG-002 |
 | Severity | High |
 | Type | Gameplay defect / data-model gap |
-| Status | Open (reproduced) |
-| Component | `engine.js` `collectSpecialClears()`, `game.js` `collectSpecialClears()`, gem model |
-| Affected lines | `engine.js:128-133`, `game.js:415-420`, gem shape `game.js:45` |
-| Repro | `node docs/bugs/repro.js` → `FAIL [BUG-002]` |
+| Status | Fixed (repro PASS) |
+| Component | `engine.js` gem model + `collectSpecialClears()`, `game.js` gem model + `resolveBoard()` + `renderGem()` |
+| Affected lines | `engine.js` gem model + `collectSpecialClears()`, `game.js` gem model + `resolveBoard()` + `renderGem()` |
+| Repro | `node docs/bugs/repro.js` → `PASS [BUG-002]` |
 
 ## Symptom
 
@@ -79,12 +79,13 @@ blaster from a vertical one — otherwise the rule is invisible and reads as ran
 
 ## Acceptance criteria
 
-- [ ] `docs/bugs/repro.js` reports `PASS [BUG-002]`.
-- [ ] Gem model documents the new `dir` field (comment at `game.js:45` and `engine.js:3-4`).
-- [ ] Unit tests: horizontal-created blaster clears its row when hit by a vertical match, and
+- [x] `docs/bugs/repro.js` reports `PASS [BUG-002]`.
+- [x] Gem model documents the new `dir` field (comment at `game.js` gem factory and `engine.js` header).
+- [x] Unit tests: horizontal-created blaster clears its row when hit by a vertical match, and
       the mirror case.
-- [ ] Visual difference between the two blaster orientations, or an explicit design decision
-      recorded in the code that a blaster clears both axes.
+- [x] Visual difference between the two blaster orientations: `line-h` / `line-v` orientation bars
+      inside the same cyan ring, plus an orange ring for bombs (`bomb-special`) — see `index.html`
+      and `game.js` `renderGem()`.
 
 ## Related
 

@@ -42,14 +42,16 @@
   let timerId = null;
   let playing = false;
 
-  // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb', id }
+  // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb', dir: null | 'h' | 'v', id }
+  // `dir` records the orientation a line gem was created with ('h' = clears its row,
+  // 'v' = clears its column) and follows the gem, not the triggering run — BUG-002.
   let gemSeq = 0;
 
   // ---- Helpers ----
   const key = (r, c) => `${r}-${c}`;
 
-  function makeGem(type, special = null) {
-    return { type, special, id: gemSeq++ };
+  function makeGem(type, special = null, dir = null) {
+    return { type, special, dir, id: gemSeq++ };
   }
 
   function randomGem() {
@@ -126,6 +128,14 @@
   function renderGem(gem, r, c, animate) {
     const el = document.createElement('div');
     el.className = `gem g${gem.type}` + (gem.special ? ' special' : '') + (animate ? ' fall' : '');
+    if (gem.special === 'bomb') {
+      // Orange ring (see index.html) — the gem's own orientation field is irrelevant for a bomb.
+      el.classList.add('bomb-special');
+    } else if (gem.special === 'line') {
+      // Horizontal vs vertical orientation is visible to the player — the same ring,
+      // a different orientation bar inside it (see index.html).
+      el.classList.add(gem.dir === 'v' ? 'line-v' : 'line-h');
+    }
 
     const img = document.createElement('img');
     img.src = `cats/62px/${CAT_IMAGES[gem.type]}`;
@@ -364,9 +374,9 @@
     // orientation so the blast pass below can follow the gem, not the run.
     for (const sp of specials) {
       if (sp.len >= 5) {
-        grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb' };
+        grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
       } else if (sp.len === 4) {
-        grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line' };
+        grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
       }
     }
 

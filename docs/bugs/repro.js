@@ -30,8 +30,8 @@ function check(bugId, label, cond, detail) {
 // Mirror of game.js resolveBoard() (special placement + clear set).
 function simulateResolve(grid, specials, matched) {
   for (const sp of specials) {
-    if (sp.len >= 5) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb' };
-    else if (sp.len === 4) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line' };
+    if (sp.len >= 5) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
+    else if (sp.len === 4) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
   }
   const extra = E.collectSpecialClears(matched, grid, 8);
   const clearAll = new Set([...matched, ...extra]);
@@ -53,16 +53,16 @@ function simulateResolve(grid, specials, matched) {
 // ---- BUG-002: a line gem must blast along ITS OWN orientation ----
 {
   const g = E.makeGrid(8, base);
-  // Vertical run of 3 in col 4; the 'line' gem (created horizontally earlier) sits at the
-  // run's center (1,4). Since BUG-001 was fixed the gem itself drives the blast, but it
-  // still carries no orientation, so it falls back to a cross (row AND column).
-  g[0][4] = E.gem(2); g[1][4] = E.gem(2, 'line'); g[2][4] = E.gem(2);
+  // Vertical run of 3 in col 4; the 'line' gem was created horizontally earlier, so
+  // it records its own orientation ('h') on the gem — it must blast its ROW, not its
+  // column, even when the triggering run is vertical.
+  g[0][4] = E.gem(2); g[1][4] = E.gem(2, 'line', 'h'); g[2][4] = E.gem(2);
   const { matched, specials } = E.findMatches(g, 8);
   const extra = E.collectSpecialClears(matched, g, 8);
   const rowCleared = [0, 1, 2, 3, 4, 5, 6, 7].every((c) => extra.has('1-' + c));
   const colCleared = [0, 1, 2, 3, 4, 5, 6, 7].every((r) => extra.has(r + '-4'));
   check('BUG-002', 'horizontal line gem cleared its ROW (not its column)', rowCleared && !colCleared,
-    `specials=${JSON.stringify(specials)} rowCleared=${rowCleared} colCleared=${colCleared} -> the gem carries no orientation of its own, so the blast falls back to a cross; BUG-002 wants gem.dir honoured (row only)`);
+    `specials=${JSON.stringify(specials)} rowCleared=${rowCleared} colCleared=${colCleared} -> the gem records its own orientation, so the blast follows the gem's dir (row only)`);
 }
 
 // ---- BUG-003: a special created in this step must NOT detonate in this step ----

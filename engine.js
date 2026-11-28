@@ -1,7 +1,10 @@
 /* =========================================================
    Jewel Blast — pure game engine (DOM-free, testable)
    All logic here operates on a plain 2D array `grid` of gem
-   objects { type, special } and is independent of the browser.
+   objects { type, special, dir } and is independent of the browser.
+   The `dir` field records the orientation a `line` gem was created with
+   ('h' = clears its row, 'v' = clears its column) and follows the gem,
+   not the triggering run — see BUG-002.
    Loaded in the browser via <script src="engine.js"> which
    attaches to window.JewelEngine; also usable from Node tests.
    ========================================================= */
@@ -182,8 +185,8 @@
     return g;
   }
 
-  function gem(type, special = null) {
-    return { type, special };
+  function gem(type, special = null, dir = null) {
+    return { type, special, dir };
   }
 
   const api = {

@@ -173,12 +173,42 @@ console.log('applyGravity — fills every empty column on a full-board drop');
 console.log('collectSpecialClears — line blaster clears a full row/col');
 {
   const g = E.makeGrid(8, () => E.gem((Math.random() * 6) | 0));
-  g[2][3] = E.gem(1, 'line');
+  g[2][3] = E.gem(1, 'line', 'h');
   const matched = new Set([E.key(2, 3)]);
   const extra = E.collectSpecialClears(matched, g, 8);
   let rowCleared = true;
   for (let c = 0; c < 8; c++) if (!extra.has('2-' + c)) rowCleared = false;
   assert(rowCleared, 'horizontal line blaster clears its entire row');
+}
+
+console.log('BUG-002 — horizontal-created blaster clears its row even when the triggering run is vertical');
+{
+  const g = E.makeGrid(8, () => E.gem(5));
+  g[0][4] = E.gem(2); g[1][4] = E.gem(2, 'line', 'h'); g[2][4] = E.gem(2); // vertical run of 3, horizontal blaster at center
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.has('1-4'), 'the vertical run is detected end to end');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  let rowCleared = true;
+  for (let c = 0; c < 8; c++) if (!extra.has(E.key(1, c))) rowCleared = false;
+  assert(rowCleared, 'a horizontal blaster clears its whole row');
+  let colCleared = true;
+  for (let r = 0; r < 8; r++) if (!extra.has(E.key(r, 4))) colCleared = false;
+  assert(!colCleared, 'a horizontal blaster does NOT clear its column');
+}
+
+console.log('BUG-002 — vertical-created blaster clears its column even when the triggering run is horizontal');
+{
+  const g = E.makeGrid(8, () => E.gem(5));
+  g[4][2] = E.gem(2); g[4][3] = E.gem(2, 'line', 'v'); g[4][4] = E.gem(2); // horizontal run of 3, vertical blaster at center
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.has('4-3'), 'the horizontal run is detected end to end');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  let colCleared = true;
+  for (let r = 0; r < 8; r++) if (!extra.has(E.key(r, 3))) colCleared = false;
+  assert(colCleared, 'a vertical blaster clears its whole column');
+  let rowCleared = true;
+  for (let c = 0; c < 8; c++) if (!extra.has(E.key(4, c))) rowCleared = false;
+  assert(!rowCleared, 'a vertical blaster does NOT clear its row');
 }
 
 console.log('collectSpecialClears — bomb clears a 3x3 area');
