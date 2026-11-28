@@ -100,6 +100,28 @@ function simulateResolve(grid, specials, matched) {
     `specials=${JSON.stringify(specials)}`);
 }
 
+// ---- BUG-009: the starting board must be match-free and playable ----
+{
+  // Deterministic seeded LCG so the check is stable across runs.
+  function lcg(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 0x100000000;
+    };
+  }
+  let immediateMatches = 0;
+  let deadBoards = 0;
+  for (let seed = 1; seed <= 500; seed++) {
+    const g = E.buildBoard(8, 6, lcg(seed));
+    if (E.findMatches(g, 8).matched.size > 0) immediateMatches++;
+    if (!E.hasPossibleMove(g, 8)) deadBoards++;
+  }
+  check('BUG-009', 'engine buildBoard is match-free and playable across 500 seeds',
+    immediateMatches === 0 && deadBoards === 0,
+    `immediateMatches=${immediateMatches} deadBoards=${deadBoards} across 500 seeds`);
+}
+
 console.log('\n----------------------------------------');
 console.log(failing === 0
   ? 'All documented engine reproductions now pass ✅'

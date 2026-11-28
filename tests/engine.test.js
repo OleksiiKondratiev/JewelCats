@@ -374,6 +374,57 @@ console.log('hasPossibleMove — detects a swappable board');
   assert(typeof ok === 'boolean', 'hasPossibleMove returns a boolean');
 }
 
+// ---------- Starting-board construction (BUG-009) ----------
+// Seeded LCG — deterministic, stable across runs
+function lcg(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+console.log('buildBoard — match-free by construction (500 seeded boards)');
+{
+  let bad = 0;
+  for (let seed = 1; seed <= 500; seed++) {
+    const g = E.buildBoard(8, 6, lcg(seed));
+    if (E.findMatches(g, 8).matched.size > 0) bad++;
+  }
+  eq(bad, 0, 'no seed produces an immediate match');
+}
+
+console.log('buildBoard — guaranteed at least one legal move (500 seeded boards)');
+{
+  let dead = 0;
+  for (let seed = 1; seed <= 500; seed++) {
+    const g = E.buildBoard(8, 6, lcg(seed));
+    if (!E.hasPossibleMove(g, 8)) dead++;
+  }
+  eq(dead, 0, 'no seed produces a dead board');
+}
+
+console.log('buildBoard — rejects invalid input');
+{
+  let threw = 0;
+  for (const [size, gemTypes] of [[0, 6], [1, 6], [8, 2], [8, 1], [8, 6.5]]) {
+    try { E.buildBoard(size, gemTypes, () => 0.5); } catch { threw++; }
+  }
+  eq(threw, 5, 'invalid size/gemTypes throws a clean error');
+}
+
+console.log('makeFallbackBoard — deterministic, match-free, playable');
+{
+  for (const [size, gemTypes] of [[3, 3], [4, 4], [5, 5], [6, 6], [7, 6], [8, 6]]) {
+    const g = E.makeFallbackBoard(size, gemTypes);
+    assert(E.findMatches(g, size).matched.size === 0, `${size}x${size} (types=${gemTypes}): 0 immediate matches`);
+    assert(E.hasPossibleMove(g, size) === true, `${size}x${size} (types=${gemTypes}): has a legal move`);
+    // deterministic: two calls produce identical boards
+    const g2 = E.makeFallbackBoard(size, gemTypes);
+    eq(g2, g, `${size}x${size} (types=${gemTypes}): identical on repeated calls`);
+  }
+}
+
 // ---------- Summary ----------
 console.log('\n----------------------------------------');
 console.log(`Passed: ${passed}   Failed: ${failed}`);

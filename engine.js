@@ -216,6 +216,60 @@
     return Array.from(best.values());
   }
 
+  // ---- Starting-board construction ----
+  // Match-free by construction: at each cell, exclude every type that would
+  // immediately complete a run of 3 (two cells to the left, two above). At
+  // most 2 of gemTypes types are excluded at a given cell, so at least
+  // gemTypes - 2 remain valid — no attempt cap, always terminates. If the
+  // result has no legal move (rare — a dead board is possible even with
+  // no immediate matches), fall back to a deterministic, verified board
+  // (see makeFallbackBoard). Requires gemTypes >= 3, size >= 2.
+  function buildBoard(size, gemTypes, randomFn) {
+    if (!Number.isInteger(size) || size < 2) {
+      throw new Error(`buildBoard: size must be an integer >= 2 (got ${size})`);
+    }
+    if (!Number.isInteger(gemTypes) || gemTypes < 3) {
+      throw new Error(`buildBoard: gemTypes must be an integer >= 3 (got ${gemTypes})`);
+    }
+    const grid = [];
+    for (let r = 0; r < size; r++) {
+      const row = [];
+      grid.push(row); // push first so createsMatchAt can read this row while filling it
+      for (let c = 0; c < size; c++) {
+        const allowed = [];
+        for (let t = 0; t < gemTypes; t++) {
+          if (!createsMatchAt(grid, r, c, t)) allowed.push(t);
+        }
+        // allowed is never empty (at most 2 types are excluded per cell), but
+        // clamp defensively rather than picking an undefined type.
+        const idx = Math.floor(randomFn() * allowed.length);
+        row.push(gem(allowed[Math.min(idx, allowed.length - 1)]));
+      }
+    }
+    if (hasPossibleMove(grid, size)) return grid;
+    return makeFallbackBoard(size, gemTypes);
+  }
+
+  // ---- Fallback board ----
+  // Deterministic, match-free with one planted legal move — the plain diagonal
+  // pattern plus a controlled trap in the bottom-left corner (verified in the
+  // test suite: 0 matches and hasPossibleMove === true, every size >= 3):
+  // bottom row cols 0..2 = 2, 2, (2+1) % gemTypes, cell below (row size-2, col 2) = 2.
+  // Swapping (size-1, 2) <-> (size-2, 2) then makes bottom row cols 0..2 = 2, 2, 2.
+  // NOTE: plain repeating patterns are all dead boards (no legal move) — do NOT
+  // use one as the fallback.
+  function makeFallbackBoard(size, gemTypes) {
+    const grid = makeGrid(size, (r, c) => gem((r + c) % gemTypes));
+    if (size >= 3 && gemTypes >= 3) {
+      const bottom = size - 1;
+      grid[bottom][0] = gem(2);
+      grid[bottom][1] = gem(2);
+      grid[bottom][2] = gem((2 + 1) % gemTypes);
+      grid[size - 2][2] = gem(2);
+    }
+    return grid;
+  }
+
   // ---- Test helpers ----
   function makeGrid(size, fill) {
     const g = [];
@@ -233,7 +287,7 @@
   }
 
   const api = {
-    key, findMatches, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, resolveSpecials, specialFor, makeGrid, gem,
+    key, findMatches, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, resolveSpecials, specialFor, makeGrid, gem, buildBoard, makeFallbackBoard,
   };
 
   root.JewelEngine = api;

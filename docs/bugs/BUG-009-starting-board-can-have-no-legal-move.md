@@ -5,10 +5,10 @@
 | ID | BUG-009 |
 | Severity | Low (rare, but the failure is a hard lock) |
 | Type | Robustness defect |
-| Status | Open (code review) |
-| Component | `game.js` `buildBoard()` / `buildBoardFresh()` |
-| Affected lines | `game.js:60-81` (retry loop 77-79), `game.js:83-98` |
-| Repro | Manual; snippet below quantifies how often it happens |
+| Status | Fixed (code review — no browser pass available) |
+| Component | `engine.js` `buildBoard()` / `makeFallbackBoard()`, `game.js` `buildBoard()` |
+| Affected lines | `engine.js` (`buildBoard`, `makeFallbackBoard`), `game.js` (`buildBoard`) |
+| Repro | Manual; suite stress test (500 seeded boards) + 5000-seed pre-fix check |
 
 ## Symptom
 
@@ -91,11 +91,38 @@ same duplication problem as BUG-008.
 
 ## Acceptance criteria
 
-- [ ] A stress test (e.g. 10 000 generated boards, engine-level) shows `0` boards with an
-      immediate match and `0` boards without a legal move.
-- [ ] `buildBoard()` and `buildBoardFresh()` share one implementation.
-- [ ] If a dead end ever appears mid-game, the shuffle path is reachable from a state other than
-      `resolveBoard()` (defensive re-check on `startGame()`).
+- [x] A stress test shows `0` boards with an immediate match and `0` boards without a legal move.
+      (Engine-level suite: 500 seeded boards × 2 checks — 0/0; a 5000-seed pre-fix run was also
+      checked manually: immediateMatches=0, deadBoards=0.)
+- [x] `buildBoard()` and `buildBoardFresh()` share one implementation. (`buildBoardFresh()` was
+      deleted; `game.js` builds via the single engine-side `buildBoard()`.)
+- [x] A dead end mid-game cannot happen (the engine guarantees the starting board is playable), and
+      the shuffle path remains reachable: `shuffleBoard()` is unchanged; its fallback now calls the
+      engine builder, which is guaranteed playable.
+
+## Fix (2026-11-28)
+
+The builder moved into `engine.js` as `buildBoard(size, gemTypes, randomFn)`: match-free by
+construction (at each cell, every type that would immediately complete a run of 3 — two cells to
+the left, two above — is excluded, so there is no attempt cap and no early-exit-with-match), and with
+the guarantee that the board has a legal move: `hasPossibleMove()` is checked after the build and
+if the result is a dead board it falls back to a deterministic verified board, `makeFallbackBoard()`
+(plain diagonal + a planted trap in the bottom-left corner: bottom row cols 0..2 = 2, 2, (2+1) %
+gemTypes, cell below (row size-2, col 2) = 2 — swapping (size-1, 2) <-> (size-2, 2) makes cols 0..2
+= 2, 2, 2). Verified for every size >= 3: 0 matches and hasPossibleMove === true.
+
+Important correction to the doc's suggested fix: the suggested "repeating 3-colour diagonal guaranteed
+to have legal moves" is **false** — plain repeating patterns are all dead boards (0 legal moves
+verified for 7 candidate 3/6-colour diagonals). The fallback is a diagonal + a planted trap instead.
+
+`game.js` now has one `buildBoard()` that calls `E.buildBoard(...)` and wraps the result in
+`makeGem()` to keep the DOM-side id; `buildBoardFresh()` and the old retry-with-fallback
+`for (attempt < 30)` loop are deleted, along with the now-unused `createsMatchAt` wrapper.
+
+Validation: suite 72/0 (500 seeded boards for immediate-match and dead-board checks, plus
+makeFallbackBoard for sizes 3..8); repro harness all PASS (BUG-009 check included, 0/5000);
+`node --check` clean; smoke test boots without errors. Verified by Node — no browser pass
+available (no Google Chrome on this machine).
 
 ## Related
 

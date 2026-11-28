@@ -67,7 +67,6 @@
   }
 
   // ---- Engine-backed wrappers (single source of truth: engine.js) ----
-  const createsMatchAt = (r, c, type) => E.createsMatchAt(grid, r, c, type);
   const swap = (r1, c1, r2, c2) => E.swap(grid, r1, c1, r2, c2);
   const findMatches = () => E.findMatches(grid, SIZE);
   const hasPossibleMove = () => E.hasPossibleMove(grid, SIZE);
@@ -75,45 +74,14 @@
   const resolveSpecials = E.resolveSpecials;
   const inBounds = (r, c) => E.inBounds(r, c, SIZE);
 
-  // Build a board with no initial matches
+  // Build the starting board via the engine (BUG-009): match-free by construction,
+  // guaranteed to have at least one legal move (deterministic verified fallback for
+  // the rare no-move case), no attempt cap, never recursion. The engine fills types
+  // only — wrap in makeGem() to keep the DOM-side id.
   function buildBoard() {
-    grid = [];
-    for (let r = 0; r < SIZE; r++) {
-      const row = [];
-      grid.push(row); // push first so createsMatchAt can read this row while filling it
-      for (let c = 0; c < SIZE; c++) {
-        let type, guard = 0;
-        do {
-          type = Math.floor(Math.random() * GEM_TYPES);
-          guard++;
-        } while (guard < 20 && createsMatchAt(r, c, type));
-        row.push(makeGem(type));
-      }
-      // grid.push(row) moved above the inner loop
-    }
-    // Guarantee the starting board has at least one legal move; retry a few times
-    // then fall back to a fresh random board so we can never recurse forever.
-    for (let attempt = 0; attempt < 30 && !hasPossibleMove(); attempt++) {
-      buildBoardFresh();
-    }
+    const types = E.buildBoard(SIZE, GEM_TYPES, () => Math.random());
+    grid = types.map((row) => row.map((gemCell) => makeGem(gemCell.type)));
     renderBoard();
-  }
-
-  function buildBoardFresh() {
-    grid = [];
-    for (let r = 0; r < SIZE; r++) {
-      const row = [];
-      grid.push(row); // push first so createsMatchAt can read this row while filling it
-      for (let c = 0; c < SIZE; c++) {
-        let type, guard = 0;
-        do {
-          type = Math.floor(Math.random() * GEM_TYPES);
-          guard++;
-        } while (guard < 20 && createsMatchAt(r, c, type));
-        row.push(makeGem(type));
-      }
-      // grid.push(row) moved above the inner loop
-    }
   }
 
   // ---- Rendering ----
