@@ -5,6 +5,10 @@
    The `dir` field records the orientation a `line` gem was created with
    ('h' = clears its row, 'v' = clears its column) and follows the gem,
    not the triggering run — see BUG-002.
+   Special placement (BUG-007): when two runs share one birth cell (a
+   plus / T shape), the longest run wins — a run of length >= 5 awards a
+   bomb, length === 4 awards a line. Ties fall back to the first run in
+   scan order (the horizontal one, since findMatches scans rows first).
    Loaded in the browser via <script src="engine.js"> which
    attaches to window.JewelEngine; also usable from Node tests.
    ========================================================= */
@@ -173,6 +177,23 @@
     for (const k of matched) if (!keep.has(k)) out.add(k);
     return out;
   }
+
+  // ---- Special resolution (BUG-007) ----
+  // Two runs can share one birth cell (a plus / T shape). The longest run
+  // wins deterministically: a run of length >= 5 awards a bomb, length === 4
+  // awards a line. Ties fall back to the first run in scan order (the
+  // horizontal one). Returns one winning special per birth cell.
+  function resolveSpecials(specials) {
+    const rank = (sp) => (sp.len >= 5 ? 2 : sp.len === 4 ? 1 : 0);
+    const best = new Map();
+    for (const sp of specials) {
+      const k = key(sp.r, sp.c);
+      const prev = best.get(k);
+      if (!prev || rank(sp) > rank(prev)) best.set(k, sp);
+    }
+    return Array.from(best.values());
+  }
+
   // ---- Test helpers ----
   function makeGrid(size, fill) {
     const g = [];
@@ -190,7 +211,7 @@
   }
 
   const api = {
-    key, findMatches, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, makeGrid, gem,
+    key, findMatches, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, resolveSpecials, makeGrid, gem,
   };
 
   root.JewelEngine = api;

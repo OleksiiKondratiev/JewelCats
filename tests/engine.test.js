@@ -265,6 +265,36 @@ console.log('BUG-003 — a pre-existing bomb in a matched run fires (blasts befo
   assert(extra.size >= 9, 'the pre-existing bomb clears at least its 3x3 block');
 }
 
+console.log('resolveSpecials — len 5 + len 4 sharing a center: the len 5 run wins (both orientations)');
+{
+  // Orientation 1: horizontal len 5 + vertical len 4 (both centered on (3,3)).
+  const g1 = E.makeGrid(8, (r, c) => E.gem((r + 2 * c) % 6));
+  for (let c = 1; c <= 5; c++) g1[3][c] = E.gem(4); // horizontal len 5
+  for (let r = 1; r <= 4; r++) g1[r][3] = E.gem(4); // vertical len 4
+  const { specials: s1 } = E.findMatches(g1, 8);
+  const w1 = E.resolveSpecials(s1).find((sp) => sp.r === 3 && sp.c === 3);
+  assert(w1 && w1.len === 5 && w1.dir === 'h', 'horizontal len 5 beats vertical len 4');
+}
+{
+  // Orientation 2: vertical len 5 + horizontal len 4.
+  const g2 = E.makeGrid(8, (r, c) => E.gem((r + 2 * c) % 6));
+  for (let c = 1; c <= 4; c++) g2[3][c] = E.gem(4); // horizontal len 4
+  for (let r = 1; r <= 5; r++) g2[r][3] = E.gem(4); // vertical len 5
+  const { specials: s2 } = E.findMatches(g2, 8);
+  const w2 = E.resolveSpecials(s2).find((sp) => sp.r === 3 && sp.c === 3);
+  assert(w2 && w2.len === 5 && w2.dir === 'v', 'vertical len 5 beats horizontal len 4');
+}
+
+console.log('resolveSpecials — len 4 + len 4 sharing a center: the horizontal run wins the tie (documented rule)');
+{
+  const g = E.makeGrid(8, (r, c) => E.gem((r + 2 * c) % 6));
+  for (let c = 1; c <= 4; c++) g[3][c] = E.gem(4); // horizontal len 4
+  for (let r = 1; r <= 4; r++) g[r][3] = E.gem(4); // vertical len 4
+  const { specials } = E.findMatches(g, 8);
+  const w = E.resolveSpecials(specials).find((sp) => sp.r === 3 && sp.c === 3);
+  assert(w && w.len === 4 && w.dir === 'h', 'the horizontal run wins the tie');
+}
+
 console.log('collectSpecialClears — bomb clears a 3x3 area');
 {
   const g = E.makeGrid(8, () => E.gem((Math.random() * 6) | 0));

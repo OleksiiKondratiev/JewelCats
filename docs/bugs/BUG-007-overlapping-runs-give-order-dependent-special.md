@@ -5,10 +5,10 @@
 | ID | BUG-007 |
 | Severity | Medium |
 | Type | Gameplay defect (order-dependent behaviour) |
-| Status | Open (reproduced) |
-| Component | `game.js` special placement loop, `engine.js` `findMatches()` output |
-| Affected lines | `game.js:363-370`, `engine.js:20-52` (h pass before v pass) |
-| Repro | `node docs/bugs/repro.js` → `FAIL [BUG-007]` |
+| Status | Fixed (repro PASS) |
+| Component | `engine.js` `resolveSpecials()` (new), `game.js` placement + keep |
+| Affected lines | `engine.js` `resolveSpecials()`, `game.js` placement loop |
+| Repro | `node docs/bugs/repro.js` → `PASS [BUG-007]` |
 
 ## Symptom
 
@@ -79,11 +79,11 @@ documented reward (most match-3 games give a bomb for a plus shape).
 
 ## Acceptance criteria
 
-- [ ] `docs/bugs/repro.js` reports `PASS [BUG-007]`.
-- [ ] Unit tests both orientations of "len 5 + len 4 sharing a center" → `bomb`.
-- [ ] Unit test: "len 4 horizontal + len 4 vertical sharing a center" → deterministic, documented
-      result (e.g. the horizontal one, or a documented plus rule).
-- [ ] The chosen rule for plus/T shapes is written down in `engine.js`'s header comment.
+- [x] `docs/bugs/repro.js` reports `PASS [BUG-007]`.
+- [x] Unit tests both orientations of "len 5 + len 4 sharing a center" → `bomb`.
+- [x] Unit test: "len 4 horizontal + len 4 vertical sharing a center" → deterministic, documented
+      result (the horizontal run wins the tie).
+- [x] The chosen rule for plus/T shapes is written down in `engine.js`'s header comment.
 
 ## Related
 

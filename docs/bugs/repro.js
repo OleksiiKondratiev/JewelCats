@@ -32,12 +32,15 @@ function check(bugId, label, cond, detail) {
 // special created in this step cannot detonate in the same step.
 function simulateResolve(grid, specials, matched) {
   const extra = E.collectSpecialClears(matched, grid, 8);
-  for (const sp of specials) {
+  // Resolve overlapping runs sharing a birth cell: the longest run wins
+  // deterministically (mirror of game.js placement).
+  const placed = E.resolveSpecials(specials);
+  for (const sp of placed) {
     if (sp.len >= 5) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
     else if (sp.len === 4) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
   }
   const clearAll = new Set([...matched, ...extra]);
-  for (const sp of specials) if (sp.len >= 4) clearAll.delete(E.key(sp.r, sp.c));
+  for (const sp of placed) if (sp.len >= 4) clearAll.delete(E.key(sp.r, sp.c));
   return { extra, clearAll };
 }
 

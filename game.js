@@ -375,9 +375,15 @@
     // reads the board before the placement below mutates it.
     const extraClear = collectSpecialClears(matched);
 
+    // Resolve overlapping runs sharing a birth cell (plus / T): the longest
+    // run wins deterministically (bomb for len>=5, else line); ties fall back
+    // to the first run in scan order (the horizontal one). Mirror of
+    // engine.js resolveSpecials (BUG-008).
+    const placed = resolveSpecials(specials);
+
     // Place new specials AFTER the blast pass so they stay inert in this step.
     // A created line blaster records its own orientation for later blasts.
-    for (const sp of specials) {
+    for (const sp of placed) {
       if (sp.len >= 5) {
         grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
       } else if (sp.len === 4) {
@@ -392,7 +398,7 @@
     // created special alive so it survives its own match. Only runs of length >= 4
     // actually spawn a special (line/bomb); a plain 3-match (including the two
     // arms of an L-shape) must clear completely, so len-3 birth cells are NOT kept.
-    const keep = new Set(specials.filter((sp) => sp.len >= 4).map((sp) => key(sp.r, sp.c)));
+    const keep = new Set(placed.filter((sp) => sp.len >= 4).map((sp) => key(sp.r, sp.c)));
     const clearAll = new Set([...matched, ...extraClear]);
     for (const k of keep) clearAll.delete(k);
 
@@ -418,6 +424,21 @@
       // resolve next cascade
       setTimeout(() => resolveBoard(chain + 1), 300);
     }, 240);
+  }
+
+  // Mirror of engine.js resolveSpecials() (BUG-008: this file still carries its
+  // own copy of the engine). Two runs sharing a birth cell: the longest run
+  // wins deterministically (bomb for len>=5, else line); ties fall back to the
+  // first run in scan order (the horizontal one).
+  function resolveSpecials(specials) {
+    const rank = (sp) => (sp.len >= 5 ? 2 : sp.len === 4 ? 1 : 0);
+    const best = new Map();
+    for (const sp of specials) {
+      const k = key(sp.r, sp.c);
+      const prev = best.get(k);
+      if (!prev || rank(sp) > rank(prev)) best.set(k, sp);
+    }
+    return Array.from(best.values());
   }
 
   // Mirror of engine.js collectSpecialClears() (BUG-008: this file still carries
