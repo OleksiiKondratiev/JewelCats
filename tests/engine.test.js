@@ -171,15 +171,21 @@ console.log('applyGravity — fills every empty column on a full-board drop');
   assert(!anyNull, 'no empty cells remain after a full-board refill');
 }
 
-console.log('collectSpecialClears — line blaster clears a full row/col');
+console.log('collectSpecialClears — line blaster clears a full row');
 {
-  const g = E.makeGrid(8, () => E.gem((Math.random() * 6) | 0));
-  g[2][3] = E.gem(1, 'line', 'h');
-  const matched = new Set([E.key(2, 3)]);
+  // Deterministic grid; a real run of 4 with the horizontal blaster embedded
+  // at (2,3). `matched` is derived from findMatches — never written by hand.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + r * 2) % 6));
+  g[2][1] = E.gem(1); g[2][2] = E.gem(1); g[2][3] = E.gem(1, 'line', 'h'); g[2][4] = E.gem(1);
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.has('2-1') && matched.has('2-2') && matched.has('2-3') && matched.has('2-4'), 'run of 4 detected end to end');
   const extra = E.collectSpecialClears(matched, g, 8);
   let rowCleared = true;
   for (let c = 0; c < 8; c++) if (!extra.has('2-' + c)) rowCleared = false;
   assert(rowCleared, 'horizontal line blaster clears its entire row');
+  let outsideRow = 0;
+  for (const k of extra) { const [r] = k.split('-').map(Number); if (r !== 2) outsideRow++; }
+  eq(outsideRow, 0, 'horizontal blaster clears nothing outside its row');
 }
 
 console.log('BUG-002 — horizontal-created blaster clears its row even when the triggering run is vertical');
@@ -298,9 +304,12 @@ console.log('resolveSpecials — len 4 + len 4 sharing a center: the horizontal 
 
 console.log('collectSpecialClears — bomb clears a 3x3 area');
 {
-  const g = E.makeGrid(8, () => E.gem((Math.random() * 6) | 0));
-  g[4][4] = E.gem(1, 'bomb');
-  const matched = new Set([E.key(4, 4)]);
+  // Deterministic grid; a real run of 3 with the bomb embedded at the center.
+  // `matched` is derived from findMatches — never written by hand.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + r * 2) % 6));
+  g[4][3] = E.gem(1); g[4][4] = E.gem(1, 'bomb'); g[4][5] = E.gem(1); // run of 3, bomb at center
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.has('4-3') && matched.has('4-4') && matched.has('4-5'), 'run of 3 detected end to end');
   const extra = E.collectSpecialClears(matched, g, 8);
   assert(extra.has('3-3') && extra.has('4-4') && extra.has('5-5'), 'bomb clears the surrounding 3x3');
 }
@@ -363,15 +372,22 @@ console.log('specials — new special is not destroyed by its own match');
 }
 
 // ---------- Possible move detection ----------
-console.log('hasPossibleMove — detects a swappable board');
+console.log('hasPossibleMove — positive and negative cases');
 {
-  // A board with an obvious swap that makes a match.
-  const g = E.makeGrid(8, (r, c) => E.gem((c + r * 3) % 6));
-  // create a near-match: row0 cols1-2 are type X, col0 is Y; swapping col0<->col1 makes triple
-  for (let c = 0; c < 8; c++) g[0][c] = E.gem((c + 1) % 6); // distinct-ish
-  g[0][1] = E.gem(2); g[0][2] = E.gem(2); g[0][3] = E.gem(5);
-  const ok = E.hasPossibleMove(g, 8);
-  assert(typeof ok === 'boolean', 'hasPossibleMove returns a boolean');
+  // Positive: a checkerboard is playable — one swap of two diagonally adjacent
+  // cells produces a run of 3 (verified by engine sweep).
+  const g = E.makeGrid(8, (r, c) => E.gem((r + c) % 2));
+  eq(E.hasPossibleMove(g, 8), true, 'checkerboard (playable) returns true');
+
+  // Negative: a plain diagonal is a dead board — no swap helps (verified by
+  // engine sweep: all 7 diagonal patterns x both parities returned false).
+  const g2 = E.makeGrid(8, (r, c) => E.gem(((c - r) % 6 + 6) % 6));
+  eq(E.hasPossibleMove(g2, 8), false, 'plain diagonal (dead board) returns false');
+
+  // Negative: an empty board has no moves — returns false without throwing
+  // (findMatches guards null cells with `grid[r][c] && ...`).
+  const g3 = E.makeGrid(3, () => null);
+  eq(E.hasPossibleMove(g3, 3), false, 'empty board returns false (no moves possible)');
 }
 
 // ---------- Starting-board construction (BUG-009) ----------
@@ -423,6 +439,42 @@ console.log('makeFallbackBoard — deterministic, match-free, playable');
     const g2 = E.makeFallbackBoard(size, gemTypes);
     eq(g2, g, `${size}x${size} (types=${gemTypes}): identical on repeated calls`);
   }
+}
+
+// ---------- End-to-end cascade (BUG-011) ----------
+// Exercises the full loop the game uses: findMatches -> collectSpecialClears
+// -> popSet -> applyGravity, repeating until the board is stable. The
+// mechanics are pinned end to end (the cascade terminates, matched+blasted
+// cells are actually removed, and the board is fully refilled).
+console.log('end-to-end — cascade terminates and the board is refilled');
+{
+  const size = 4;
+  const g = E.makeGrid(size, (r, c) => E.gem((c + r * 3) % 6));
+  // Run of 3 with the bomb embedded at the start cell (blast + gravity).
+  g[2][1] = E.gem(1, 'bomb'); g[2][2] = E.gem(1); g[2][3] = E.gem(1);
+
+  let n = 0;
+  const refill = () => E.gem(n++ % 6);
+  let cascade = 0, settled = false, totalCleared = 0;
+  while (cascade < 10) {
+    const { matched, specials } = E.findMatches(g, size);
+    if (matched.size === 0) { settled = true; break; }
+    const extra = E.collectSpecialClears(matched, g, size);
+    const toPop = E.popSet(matched, specials, extra);
+    totalCleared += toPop.size;
+    for (const k of toPop) { const [r, c] = k.split('-').map(Number); g[r][c] = null; }
+    E.applyGravity(g, size, refill);
+    cascade++;
+  }
+
+  eq(settled, true, 'cascade terminates within 10 steps');
+  assert(totalCleared >= 3, 'matched cells are removed from the board');
+  // A bomb at (2,1) blasts rows 1-3, cols 0-2 (plus the matched run): at least
+  // 10 cells removed across the cascade.
+  assert(totalCleared >= 10, 'blast cells are removed too (matched + blast)');
+  let nulls = 0;
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) if (g[r][c] === null) nulls++;
+  eq(nulls, 0, 'board is fully refilled after the cascade');
 }
 
 // ---------- Summary ----------

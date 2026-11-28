@@ -31,7 +31,7 @@ unless the user explicitly asks.
 ## Commands
 
 ```bash
-node tests/engine.test.js   # unit suite — must stay green (72 assertions)
+node tests/engine.test.js   # unit suite — must stay green (81 assertions)
 node docs/bugs/repro.js     # defect harness — exit 1 = a documented defect is still present
 node scripts/skills-verify.js  # skills pin — exit 1 = a tracked skill drifted
 ```
