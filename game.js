@@ -11,8 +11,14 @@
   const GEM_TYPES = 6;            // number of jewel colors
   const START_MOVES = 20;
   const START_TIME = 60;
-  const MATCH_BASE = 60;          // points per jewel in a 3-match
-  const CHAIN_BONUS = 25;         // per chain level multiplier step
+  // ---- Scoring rule (single, documented here; engine.js scoreFor() is the implementation) ----
+  // points = clearedCells × MATCH_BASE × (1 + chain × CHAIN_BONUS / 100)
+  // `clearedCells` = the size of clearAll (the set actually removed):
+  //   matched cells + blast cells, minus the birth cells of newly-created specials.
+  // Blast cells are counted at the current chain level — a blast does NOT itself
+  // open a new chain; the cascade it causes does (chain advances per cascade).
+  const MATCH_BASE = 60;          // points per cell removed
+  const CHAIN_BONUS = 25;         // percent per chain level multiplier step
 
   const CAT_IMAGES = [
     '1_red_cat.png',
@@ -354,12 +360,6 @@
       return;
     }
 
-    // Score: base * count, scaled by the chain multiplier so CHAIN_BONUS is live.
-    const chainMult = 1 + chain * CHAIN_BONUS / 100;
-    const gained = Math.round(matched.size * MATCH_BASE * chainMult);
-    score += gained;
-    updateHud();
-
     // Trigger specials' area effects from the PRE-EXISTING specials first —
     // a special created in this step must not detonate in the same step. This
     // reads the board before the placement below mutates it.
@@ -383,14 +383,19 @@
       }
     }
 
-    // Show floating score
-    showPopup(`+${gained}${chain > 0 ? `  x${chain + 1}` : ''}`);
-
     // Full clear set: matched + blast cells, keeping the birth cell of any newly
     // created special alive so it survives its own match. Only runs that spawn a
     // gem (len >= 4, spawn set) keep their birth cell — a plain 3-match clears
     // completely. Engine-backed via popSet (all entries in `placed` spawn).
     const clearAll = E.popSet(matched, placed, extraClear);
+
+    // Score from the final clear set — the same set the gems are actually
+    // removed from. Blast cells are counted at the current chain level; the
+    // popup shows the exact value added to score (never a different number).
+    const gained = E.scoreFor(clearAll.size, chain, MATCH_BASE, CHAIN_BONUS);
+    score += gained;
+    updateHud();
+    showPopup(`+${gained}${chain > 0 ? `  x${chain + 1}` : ''}`);
 
     // Animate pop on the cells that will actually be cleared.
     clearAll.forEach((k) => {

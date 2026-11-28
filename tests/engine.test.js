@@ -477,6 +477,92 @@ console.log('end-to-end — cascade terminates and the board is refilled');
   eq(nulls, 0, 'board is fully refilled after the cascade');
 }
 
+// ---------- Scoring (BUG-012) ----------
+// Single documented rule (game.js MATCH_BASE/CHAIN_BONUS): points =
+// clearedCells × MATCH_BASE × (1 + chain × CHAIN_BONUS / 100), where
+// `clearedCells` is the size of the set actually removed (clearAll) — blast
+// cells count at the current chain level; a blast does NOT open a new chain.
+// EXPECTED VALUES (written down):
+//   plain 3-match, chain 0     : 3 cells × 60 × 1.00 = 180
+//   run of 4 (birth kept)       : 3 cells × 60 × 1.00 = 180
+//   blast-triggered row wipe    : 8 cells × 60 × 1.00 = 480
+//   2-step chain (3 cells each) : 180 + 3 × 60 × 1.25 = 180 + 225 = 405
+console.log('scoring — plain 3-match, run of 4, blast row wipe, 2-step chain');
+{
+  const MATCH_BASE = 60;
+  const CHAIN_BONUS = 25;
+
+  // Deterministic 8x8 board with one planted horizontal run: the fill pattern
+  // (c + r*3) % 6 has no runs of 3 (verified below — matched is exactly the
+  // planted run), the planted cells are overwritten with `type`.
+  function plantedBoard(row, cols, type) {
+    const g = E.makeGrid(8, (r, c) => E.gem((c + r * 3) % 6));
+    for (const c of cols) g[row][c] = E.gem(type);
+    return g;
+  }
+
+  // 1) Plain 3-match — chain 0: 3 cells, no specials, no blast.
+  {
+    const g = plantedBoard(2, [0, 1, 2], 1);
+    const { matched, specials } = E.findMatches(g, 8);
+    eq(keysOf(matched), keysOf(new Set(['2-0', '2-1', '2-2'])), 'plain 3-match: matched is exactly the 3 planted cells');
+    const extra = E.collectSpecialClears(matched, g, 8);
+    const placed = E.resolveSpecials(specials);
+    const clearAll = E.popSet(matched, placed, extra);
+    eq(clearAll.size, 3, 'plain 3-match: clearAll is 3 (nothing extra, nothing kept)');
+    eq(E.scoreFor(clearAll.size, 0, MATCH_BASE, CHAIN_BONUS), 180, 'plain 3-match: gained = 3 × 60 × 1.00 = 180');
+  }
+
+  // 2) Run of 4 — chain 0: 4 matched cells; the birth cell of the new special
+  //    survives, so only 3 are removed.
+  {
+    const g = plantedBoard(2, [0, 1, 2, 3], 1);
+    const { matched, specials } = E.findMatches(g, 8);
+    eq(matched.size, 4, 'run of 4: matched is the 4 planted cells');
+    const extra = E.collectSpecialClears(matched, g, 8);
+    const placed = E.resolveSpecials(specials);
+    eq(placed.length, 1, 'run of 4: exactly one special spawns (line)');
+    const clearAll = E.popSet(matched, placed, extra);
+    eq(clearAll.size, 3, 'run of 4: clearAll is 3 — the birth cell survives');
+    eq(E.scoreFor(clearAll.size, 0, MATCH_BASE, CHAIN_BONUS), 180, 'run of 4: gained = 3 × 60 × 1.00 = 180');
+  }
+
+  // 3) Blast-triggered row wipe — chain 0: run of 3 with a pre-existing line
+  //    blaster in the middle of the run. Blast clears the whole row (8 cells).
+  {
+    const g = plantedBoard(3, [2, 3, 4], 1);
+    g[3][3] = E.gem(1, 'line', 'h');   // pre-existing line blaster in the run
+    const { matched, specials } = E.findMatches(g, 8);
+    eq(keysOf(matched), keysOf(new Set(['3-2', '3-3', '3-4'])), 'blast wipe: matched is exactly the 3 planted cells');
+    eq(specials.length, 0, 'blast wipe: a plain 3-match spawns no special even with a blaster in the run');
+    const extra = E.collectSpecialClears(matched, g, 8);
+    const placed = E.resolveSpecials(specials);
+    const clearAll = E.popSet(matched, placed, extra);
+    eq(clearAll.size, 8, 'blast wipe: clearAll is the whole row = 8 cells');
+    eq(E.scoreFor(clearAll.size, 0, MATCH_BASE, CHAIN_BONUS), 480, 'blast wipe: gained = 8 × 60 × 1.00 = 480');
+  }
+
+  // 4) 2-step chain — two consecutive chain levels, 3 cells each. The multipliers
+  //    1.00 and 1.25 are pinned by the exact gains.
+  {
+    const boardA = plantedBoard(6, [0, 1, 2], 1);
+    const { matched: mA } = E.findMatches(boardA, 8);
+    const clearA = E.popSet(mA, E.resolveSpecials([]), E.collectSpecialClears(mA, boardA, 8));
+    const gained0 = E.scoreFor(clearA.size, 0, MATCH_BASE, CHAIN_BONUS);
+
+    const boardB = plantedBoard(0, [5, 6, 7], 2);
+    const { matched: mB } = E.findMatches(boardB, 8);
+    const clearB = E.popSet(mB, E.resolveSpecials([]), E.collectSpecialClears(mB, boardB, 8));
+    const gained1 = E.scoreFor(clearB.size, 1, MATCH_BASE, CHAIN_BONUS);
+
+    eq(clearA.size, 3, '2-step chain: step 0 clears 3 cells');
+    eq(clearB.size, 3, '2-step chain: step 1 clears 3 cells');
+    eq(gained0, 180, '2-step chain: step 0 gained = 3 × 60 × 1.00 = 180');
+    eq(gained1, 225, '2-step chain: step 1 gained = 3 × 60 × 1.25 = 225');
+    eq(gained0 + gained1, 405, '2-step chain: total = 180 + 225 = 405');
+  }
+}
+
 // ---------- Summary ----------
 console.log('\n----------------------------------------');
 console.log(`Passed: ${passed}   Failed: ${failed}`);

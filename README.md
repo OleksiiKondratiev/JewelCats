@@ -24,7 +24,7 @@ personal, machine-specific config and is git-ignored, so a fresh clone has none.
 ## Commands
 
 ```bash
-node tests/engine.test.js   # unit suite (currently 81 assertions, all green)
+node tests/engine.test.js   # unit suite (currently 97 assertions, all green)
 node docs/bugs/repro.js     # reproduces the documented engine defects (exit 1 = still broken)
 ```
 

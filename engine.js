@@ -216,6 +216,19 @@
     return Array.from(best.values());
   }
 
+  // ---- Scoring (single rule) ----
+  // points = clearedCells × matchBase × chainMultiplier, where
+  //   chainMultiplier = 1 + chain × chainBonus / 100
+  // `clearedCells` is the size of the set actually removed (clearAll — the
+  // birth cell of a newly-created special is excluded by popSet). Blast cells
+  // are counted at the current chain level; a blast does NOT itself start a
+  // new chain — the resulting cascade does. `chain` is the cascade depth
+  // (0 = the player's swap).
+  function scoreFor(clearedCells, chain, matchBase, chainBonus) {
+    const mult = 1 + chain * chainBonus / 100;
+    return Math.round(clearedCells * matchBase * mult);
+  }
+
   // ---- Starting-board construction ----
   // Match-free by construction: at each cell, exclude every type that would
   // immediately complete a run of 3 (two cells to the left, two above). At
@@ -287,7 +300,7 @@
   }
 
   const api = {
-    key, findMatches, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, resolveSpecials, specialFor, makeGrid, gem, buildBoard, makeFallbackBoard,
+    key, findMatches, scoreFor, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, resolveSpecials, specialFor, makeGrid, gem, buildBoard, makeFallbackBoard,
   };
 
   root.JewelEngine = api;
