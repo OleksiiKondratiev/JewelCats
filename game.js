@@ -597,27 +597,30 @@
 
   function shuffleBoard() {
     if (state !== 'playing') return;   // never shuffle once the run is over
-    // Collect the current gem types, then reshuffle them into new positions.
-    const types = [];
+    // Collect the current gems (not just their types) so specials and their
+    // orientation survive — BUG-004.
+    const gems = [];
     for (let r = 0; r < SIZE; r++) {
       for (let c = 0; c < SIZE; c++) {
-        if (grid[r][c]) types.push(grid[r][c].type);
+        if (grid[r][c]) gems.push(grid[r][c]);
       }
     }
+    // A board with holes can't be written back as-is; fall back to a fresh board.
+    if (gems.length !== SIZE * SIZE) { buildBoard(); renderBoard(); showPopup('✨ Shuffled!'); busy = false; return; }
 
     // Try a few times to land on a board with no immediate match and at least one
     // legal move. Cap the attempts so we can never infinite-loop / stack-overflow.
     const MAX_ATTEMPTS = 30;
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      // Fisher–Yates shuffle of a copy, then lay it back onto the grid.
-      const pool = types.slice();
+      // Fisher–Yates shuffle of a copy, then lay it back onto the same cells.
+      const pool = gems.slice();
       for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [pool[i], pool[j]] = [pool[j], pool[i]];
       }
       let idx = 0;
       for (let r = 0; r < SIZE; r++) {
-        for (let c = 0; c < SIZE; c++) grid[r][c] = makeGem(pool[idx++]);
+        for (let c = 0; c < SIZE; c++) grid[r][c] = pool[idx++];
       }
       if (findMatches().matched.size === 0 && hasPossibleMove()) break;
     }

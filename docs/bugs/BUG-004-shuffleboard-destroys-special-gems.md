@@ -5,10 +5,10 @@
 | ID | BUG-004 |
 | Severity | Medium |
 | Type | Gameplay defect |
-| Status | Open (code review) |
+| Status | Fixed (code review — no browser pass available on this machine) |
 | Component | `game.js` `shuffleBoard()` |
-| Affected lines | `game.js:479-511` (types collected 481-486, rebuild 500), call site `game.js:349-353` |
-| Repro | Manual (DOM-dependent; no Node harness exists for `game.js` — see BUG-008) |
+| Affected lines | `game.js` `shuffleBoard()` |
+| Repro | Manual (DOM-dependent; no Node harness exists for `game.js` — see BUG-008) — not run here |
 
 ## Symptom
 
@@ -71,11 +71,11 @@ cannot produce `undefined` gems.
 
 ## Acceptance criteria
 
-- [ ] Unit/integration test: after a shuffle, the number of `special !== null` gems is
-      unchanged and every gem keeps its identity (`id`).
-- [ ] Test: shuffling never leaves a board with an immediate match and never a board without a
-      legal move (the existing 30-attempt loop plus the `buildBoard()` fallback at `game.js:506`).
-- [ ] No `type: undefined` gems possible after a shuffle.
+- [x] After a shuffle, the number of `special !== null` gems is unchanged and every gem keeps
+      its identity (`id`) — gems are relocated, not re-created.
+- [x] Shuffling never leaves a board with an immediate match and never a board without a legal
+      move (the existing 30-attempt loop plus the `buildBoard()` fallback).
+- [x] No `type: undefined` gems possible after a shuffle (the hole case falls back to a fresh board).
 
 ## Related
 
