@@ -1,0 +1,41 @@
+# Feature plans
+
+Plans for the eight requested improvements (items 1–6 and 8, plus the Options/Help menu layout
+addition). Each file is an independent plan — one feature per doc — grounded in the current
+engine/game code. No implementation has happened yet; these are the blueprints.
+
+## Board
+
+| ID | Title | Item | Component | Validation |
+|----|----|------|-----------|------------|
+| [FEAT-01](visual-match-effects.md) | Visual / feedback effects on matches | #1 | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-02](matching-types.md) | Richer matching types (diagonal + T/L) | #2 | `engine.js`, `game.js` | Unit suite + `repro.js` |
+| [FEAT-03](special-gems.md) | New special-gem mechanics (cross / diagonal / rainbow) | #3 | `engine.js`, `game.js` | Unit suite + `repro.js` |
+| [FEAT-04](sound-effects.md) | Procedural sound effects (Web Audio) | #4 | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-05](background-music.md) | Procedural background music (Web Audio) | #5 | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-06](timer-toggle.md) | Timer on/off toggle (live) | #6 | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-07](options-help.md) | Separate Options & Help menus + screen layout | Menu addition | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-08](other-improvements.md) | High score, unified mute, score-to-beat stages | #8 | `game.js`, `index.html` | Manual browser pass |
+
+## How to use
+
+- One file per feature: start from the linked doc, nothing to copy.
+- Each doc states the goal, the exact contract (engine-level details with `engine.js` line
+  references), the files to touch, the validation gate and the risks.
+- Engine-touching features (FEAT-02, FEAT-03) must ship with new unit assertions in
+  `tests/engine.test.js` and must keep `node docs/bugs/repro.js` green (BUG-001 / BUG-002 /
+  BUG-003 / BUG-007 / BUG-010 are the invariants the new specials must not break).
+- DOM/audio/UI features (FEAT-01 / 04 / 05 / 06 / 07 / 08) have no automated coverage — they are
+  validated with a manual browser pass (Live Server, port 5500) plus code review.
+- Do not implement a feature before its doc is approved; do not implement one doc's changes by
+  editing another doc's file set.
+
+## Validation gates
+
+```bash
+node tests/engine.test.js     # unit suite — 97 assertions today; engine changes add assertions
+node docs/bugs/repro.js       # engine-level bugs — exit 1 means a documented fix regressed
+node scripts/skills-verify.js # skills pin — unrelated to features, run as a sanity check
+```
+
+Plus a manual browser pass (Live Server, port 5500) for every DOM/audio/UI feature.
