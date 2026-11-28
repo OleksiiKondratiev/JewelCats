@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-04 |
 | Item | #4 — sound effects on key game events |
-| Status | Planned |
+| Status | Implemented |
 | Component | `game.js` (new `sfx` module), `index.html` (no markup changes — no new elements) |
 | Affected lines | `game.js:313-339` (attemptSwap — invalid), `game.js:342-427` (resolveBoard — match/chain/blast), `game.js:233-246` (endGame) |
 | Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM/audio-bound features |

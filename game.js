@@ -49,6 +49,7 @@
   const optionsCloseBtn = document.getElementById('options-close-btn');
   const helpCloseBtn = document.getElementById('help-close-btn');
   const timerToggle = document.getElementById('timer-toggle');
+  const soundToggle = document.getElementById('sound-toggle');
 
   // ---- State ----
   let grid = [];                 // grid[row][col] = gem object | null
@@ -79,6 +80,105 @@
 
   // ---- Engine binding (single source of truth for the rules) ----
   const E = window.JewelEngine;
+
+  // ---- Sound effects (FEAT-04): procedural Web Audio, zero assets ----
+  // Lazy AudioContext — created on the first Start click (autoplay gating).
+  // Every sound is synthesized (oscillators + gain envelopes, or a generated
+  // noise buffer) — nothing is fetched or loaded. `enabled` is the master toggle
+  // from the Options menu. All calls are no-ops when the context is null/unborn
+  // (before the first Start, after a hard reload, or in a non-browser context).
+  const sfx = (() => {
+    let ctx = null;
+    let enabled = true;
+
+    function ensure() {
+      if (ctx) {
+        if (ctx.state === 'suspended') ctx.resume();   // tab switch / autoplay
+        return ctx;
+      }
+      if (typeof AudioContext === 'undefined') return null;
+      try { ctx = new AudioContext(); } catch (e) { ctx = null; }
+      return ctx;
+    }
+
+    function tone(opts) {
+      const c = ensure();
+      if (!c || !enabled) return;
+      const {
+        freq = 440, type = 'sine', duration = 0.1, volume = 0.3,
+        attack = 0.005, slideTo = null, when = 0, decayTo = null
+      } = opts;
+      const t0 = c.currentTime + when;
+      const end = decayTo !== null ? t0 + decayTo : t0 + duration;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      if (slideTo !== null) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + duration);
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(volume, t0 + attack);
+      gain.gain.exponentialRampToValueAtTime(0.001, end);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(t0); osc.stop(end + 0.05);
+    }
+
+    function noise(opts) {
+      const c = ensure();
+      if (!c || !enabled) return;
+      const { duration = 0.2, volume = 0.3, when = 0 } = opts;
+      const t0 = c.currentTime + when;
+      const size = Math.max(1, Math.floor(c.sampleRate * duration));
+      const buffer = c.createBuffer(1, size, c.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource();
+      src.buffer = buffer;
+      const gain = c.createGain();
+      gain.gain.setValueAtTime(volume, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+      src.connect(gain); gain.connect(c.destination);
+      src.start(t0); src.stop(t0 + duration + 0.05);
+    }
+
+    return {
+      // Unlock the AudioContext — call from the first user gesture (Start click)
+      // so the browser autoplay policy lets sounds through. Idempotent.
+      unlock() { ensure(); },
+      setEnabled(v) { enabled = v; },
+      isEnabled() { return enabled; },
+      // Match pop — short blip, pitch rises slightly with chain depth.
+      match(chain) {
+        const base = 520;
+        tone({ freq: base * (1 + chain * 0.08), type: 'triangle', duration: 0.08, volume: 0.25 });
+      },
+      // Invalid swap — low thud, fast pitch-down envelope.
+      invalid() {
+        tone({ freq: 180, type: 'sine', slideTo: 90, duration: 0.12, volume: 0.3 });
+      },
+      // Special blast — noise burst + downward sawtooth sweep. Bomb is loudest;
+      // line / cross / diagonal / rainbow softer. Unknown types use a middle gain.
+      blast(type) {
+        const loudness = type === 'bomb' ? 1.0
+          : (type === 'line' ? 0.6
+            : (type === 'cross' || type === 'diagonal' ? 0.75
+              : 0.75));   // unknown specials get the middle gain
+        noise({ duration: 0.18, volume: 0.30 * loudness });
+        tone({ freq: 320, type: 'sawtooth', slideTo: 80, duration: 0.2, volume: 0.22 * loudness });
+      },
+      // Chain chime — bright 3-note arpeggio; layered on top of the match pop.
+      chain(n) {
+        const offset = Math.min(n, 5) * 0.06;
+        tone({ freq: 620, type: 'triangle', duration: 0.08, volume: 0.2, when: offset });
+        tone({ freq: 620 * 1.26, type: 'triangle', duration: 0.08, volume: 0.2, when: offset + 0.07 });
+        tone({ freq: 620 * 1.5, type: 'triangle', duration: 0.12, volume: 0.2, when: offset + 0.14 });
+      },
+      // Game over — descending two-note phrase.
+      gameOver() {
+        tone({ freq: 440, type: 'sine', duration: 0.2, volume: 0.3, when: 0 });
+        tone({ freq: 330, type: 'sine', duration: 0.4, volume: 0.3, when: 0.2 });
+      }
+    };
+  })();
 
   // ---- Helpers ----
   function makeGem(type, special = null, dir = null) {
@@ -160,6 +260,7 @@
   // ---- Game flow ----
   function startGame() {
     runId++;                   // cancel any in-flight cascade from a previous run
+    sfx.unlock();              // FEAT-04: create/resume the AudioContext on the Start gesture
     score = 0;
     moves = START_MOVES;
     timeLeft = START_TIME;
@@ -330,6 +431,7 @@
     clearInterval(timerId);
     busy = true;
     deselect();
+    sfx.gameOver();                // FEAT-04: descending phrase on run end
     ovTitle.textContent = title;
     ovText.textContent = 'Great game! Ready for another round? 🐾';
     ovFinal.textContent = score;
@@ -414,6 +516,7 @@
     const matches = findMatches();
     if (matches.matched.size === 0) {
       // Invalid move: swap back and don't spend a turn.
+      sfx.invalid();                  // FEAT-04: low thud on a no-match swap
       const myRun = runId;
       setTimeout(() => {
         if (myRun !== runId) return;   // paused / overtaken — no-op
@@ -458,6 +561,13 @@
     // reads the board before the placement below mutates it.
     const extraClear = collectSpecialClears(matched);
 
+    // FEAT-04: one blast sound per pre-existing special detonated in this step.
+    for (const key of matched) {
+      const [r, c] = key.split('-').map(Number);
+      const gem = grid[r]?.[c];
+      if (gem?.special) sfx.blast(gem.special);
+    }
+
     // Resolve overlapping runs sharing a birth cell (plus / T): the longest
     // run wins deterministically (bomb for len>=5, else line); ties fall back
     // to the first run in scan order (the horizontal one). Engine-backed
@@ -489,6 +599,10 @@
     score += gained;
     updateHud();
     showPopup(`+${gained}${chain > 0 ? `  x${chain + 1}` : ''}`);
+
+    // FEAT-04: match pop on every cascade; chain chime layered on chained cascades.
+    sfx.match(chain);
+    if (chain >= 1) sfx.chain(chain);
 
     // Animate pop on the cells that will actually be cleared.
     clearAll.forEach((k) => {
@@ -621,10 +735,17 @@
     updateHud();
   });
 
+  // Sound toggle (FEAT-04): flips the procedural sound layer on/off. Persists
+  // across runs (not per-run) — the master sound control alongside the timer.
+  soundToggle.addEventListener('change', () => {
+    sfx.setEnabled(soundToggle.checked);
+  });
+
   // Opening the Options menu reflects the current timer state (per-run reset
   // already set it to true in startGame / endGame).
   function syncTimerToggle() {
     timerToggle.checked = timerEnabled;
+    soundToggle.checked = sfx.isEnabled();
   }
 
   // Close via the button inside each panel or via the Esc key.
