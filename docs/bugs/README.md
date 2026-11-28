@@ -35,7 +35,7 @@ the source of truth for the full write-up; the issue carries the same content pl
 | [BUG-007](BUG-007-overlapping-runs-give-order-dependent-special.md) | Two runs sharing one birth cell: the shorter run can overwrite the longer one's special | Medium | Gameplay | Fixed | `repro.js` (PASS) | [#7](https://github.com/OleksiiKondratiev/JewelCats/issues/7) |
 | [BUG-008](BUG-008-shipped-game-duplicates-engine-and-is-untested.md) | `game.js` duplicates `engine.js`; the shipped code path is never loaded or tested | High | Architecture | Fixed | Node smoke test (browser pass not run) | [#8](https://github.com/OleksiiKondratiev/JewelCats/issues/8) |
 | [BUG-009](BUG-009-starting-board-can-have-no-legal-move.md) | `buildBoard()` can hand out a board with no legal move (retry loop has no fallback) | Low | Robustness | Open | Code review (`game.js:60-98`) | [#9](https://github.com/OleksiiKondratiev/JewelCats/issues/9) |
-| [BUG-010](BUG-010-specials-array-contains-phantom-len-3-entries.md) | `specials[]` carries entries for plain 3-runs that spawn nothing | Low | API design | Open | `repro.js` (FAIL) | [#10](https://github.com/OleksiiKondratiev/JewelCats/issues/10) |
+| [BUG-010](BUG-010-specials-array-contains-phantom-len-3-entries.md) | `specials[]` carries entries for plain 3-runs that spawn nothing | Low | API design | Fixed | `repro.js` (PASS) + test suite | [#10](https://github.com/OleksiiKondratiev/JewelCats/issues/10) |
 | [BUG-011](BUG-011-haspossiblemove-test-is-vacuous.md) | The `hasPossibleMove` test only asserts the return is a boolean | Low | Test quality | Open | Code review (`tests/engine.test.js:213-222`) | [#11](https://github.com/OleksiiKondratiev/JewelCats/issues/11) |
 | [BUG-012](BUG-012-blast-cleared-gems-award-no-score.md) | Gems removed by a special's blast award no points and do not feed the chain bonus | Low | Scoring design | Open | Code review (`game.js:357-361`) | [#12](https://github.com/OleksiiKondratiev/JewelCats/issues/12) |
 | [BUG-013](BUG-013-agent-config-untracked-and-not-gitignored.md) | `.agents/` and `skills-lock.json` are untracked and not ignored | Low | Repo hygiene | Fixed | `git status --porcelain -uall` | [#13](https://github.com/OleksiiKondratiev/JewelCats/issues/13) |
@@ -48,7 +48,7 @@ the source of truth for the full write-up; the issue carries the same content pl
    in `engine.js` alone.
 2. ~~The special-gem cluster: BUG-001 → BUG-002 → BUG-003 → BUG-007~~ — done previously.
 3. ~~The state-machine items: BUG-005, BUG-006, BUG-004~~ — done previously.
-4. Cleanup: **BUG-009, BUG-010, BUG-011, BUG-012, BUG-014**. (BUG-013 and BUG-015 closed 2026-11-20.)
+4. Cleanup: **BUG-009, BUG-011, BUG-012, BUG-014**. (BUG-010 done 2026-11-28; BUG-013 and BUG-015 closed 2026-11-20.)
 
 ## Already fixed (working tree, not committed)
 

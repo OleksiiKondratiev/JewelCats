@@ -5,10 +5,10 @@
 | ID | BUG-010 |
 | Severity | Low (latent; it is the root of BUG-001/002/003/007's awkwardness) |
 | Type | API / naming design defect |
-| Status | Open (reproduced) |
+| Status | Fixed (code review — no browser pass available) |
 | Component | `engine.js` `findMatches()`, `game.js` `findMatches()` |
-| Affected lines | `engine.js:30`, `engine.js:47` (unconditional push), `game.js:307`, `game.js:324` |
-| Repro | `node docs/bugs/repro.js` → `FAIL [BUG-010]` |
+| Affected lines | `engine.js:42` (`findMatches`), `engine.js:31` (`specialFor`) |
+| Repro | `node docs/bugs/repro.js` → `PASS [BUG-010]` |
 
 ## Symptom
 
@@ -74,10 +74,25 @@ where "which gems were hit" matters (`collectSpecialClears`).
 
 ## Acceptance criteria
 
-- [ ] `docs/bugs/repro.js` reports `PASS [BUG-010]`.
-- [ ] Exactly one place in the codebase encodes the `len → special` rule.
-- [ ] `len >= 4` filters are gone from `popSet()` and the keep-set (they become unnecessary).
-- [ ] Naming documents the distinction (`runs` vs `spawned`) in the `engine.js` header comment.
+- [x] `docs/bugs/repro.js` reports `PASS [BUG-010]`.
+- [x] Exactly one place in the codebase encodes the `len → special` rule: `specialFor()`
+      (`engine.js:31`) — `findMatches` stamps `spawn` from it; `resolveSpecials` ranks off it;
+      consumers read `sp.spawn` directly.
+- [x] `len >= 4` filters are gone from `popSet()` and the keep-set (they become unnecessary) —
+      `specials` only contains spawning runs, so the birth cell of every entry is kept.
+- [x] Naming documents the distinction (`runs` vs `specials`) in the `engine.js` header comment —
+      `runs` = every run of length >= 3 (with `spawn`), `specials` = only the runs that spawn a gem.
+
+## Fix (2026-11-28)
+
+`specialFor(len)` (`engine.js:31`) is now the single len → special rule. `findMatches()` returns
+`{ matched, runs, specials }`: `runs` carries every run of length >= 3 with `spawn` stamped from
+`specialFor`; `specials` is exactly the runs with `spawn` set (len >= 4). `popSet()` no longer
+filters by `len` — every entry in `specials` spawns, so its birth cell is kept. `resolveSpecials()`
+ranks off `specialFor`. The placement loop and the keep-set read `sp.spawn` directly. Consumers
+(`game.js`, `tests/engine.test.js`, `docs/bugs/repro.js`) updated accordingly; the test suite
+(51/0) and the repro harness (all 5 PASS) are green. Verified by Node — no browser pass available
+(no Google Chrome on this machine).
 
 ## Related
 

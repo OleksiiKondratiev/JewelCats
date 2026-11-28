@@ -65,9 +65,10 @@ console.log('findMatches — horizontal');
     return E.gem((c + r * 2) % 6);
   });
   g[0][0] = E.gem(1); g[0][1] = E.gem(1); g[0][2] = E.gem(1);
-  const { matched, specials } = E.findMatches(g, 8);
+  const { matched, runs, specials } = E.findMatches(g, 8);
   assert(matched.has('0-0') && matched.has('0-1') && matched.has('0-2'), 'horizontal run of 3 detected');
-  eq(specials.filter(s => s.dir === 'h').length >= 1, true, 'a horizontal special is recorded for a run>=3');
+  assert(specials.length === 0, 'a plain run of 3 spawns no special gem (specials only carry spawning runs)');
+  assert(runs.some((r) => r.dir === 'h' && r.len === 3 && r.spawn === null), 'the run of 3 is recorded in runs with spawn=null');
 }
 
 console.log('findMatches — vertical');
@@ -100,7 +101,7 @@ console.log('findMatches — L-shape adds both arms');
   const toPop = E.popSet(matched, specials);
   const lCells = ['0-0', '1-0', '2-0', '2-1', '2-2'];
   assert(lCells.every((k) => toPop.has(k)), 'L-shape of two 3-runs clears all 5 L cells');
-  eq(specials.some(s => s.len >= 4), false, 'an L of two 3-runs creates no special gem');
+  eq(specials.length, 0, 'an L of two 3-runs creates no special gem');
 }
 
 console.log('findMatches — run of 4 yields a special (line)');
@@ -108,7 +109,7 @@ console.log('findMatches — run of 4 yields a special (line)');
   const g = E.makeGrid(8, (r, c) => E.gem((c + r * 3) % 6));
   g[3][0] = E.gem(2); g[3][1] = E.gem(2); g[3][2] = E.gem(2); g[3][3] = E.gem(2);
   const { specials } = E.findMatches(g, 8);
-  assert(specials.some(s => s.len === 4), 'a length-4 run is reported');
+  assert(specials.some(s => s.spawn === 'line'), 'a length-4 run is reported as a line special');
 }
 
 // ---------- Move validation (mirrors attemptSwap logic) ----------
@@ -225,10 +226,10 @@ console.log('BUG-003 — a fresh run of 4 blasts nothing and clears its 4 cells 
   assert(extra.size === 0, 'a freshly created special does NOT blast its own row');
   // Place the new special (writes into the birth cell).
   for (const sp of specials) {
-    if (sp.len >= 5) g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'bomb', dir: null };
-    else if (sp.len === 4) g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'line', dir: sp.dir };
+    if (sp.spawn === 'bomb') g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'bomb', dir: null };
+    else if (sp.spawn === 'line') g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'line', dir: sp.dir };
   }
-  const keep = new Set(specials.filter((sp) => sp.len >= 4).map((sp) => E.key(sp.r, sp.c)));
+  const keep = new Set(specials.map((sp) => E.key(sp.r, sp.c)));
   const clearAll = new Set([...matched, ...extra]);
   for (const k of keep) clearAll.delete(k);
   assert(clearAll.size === 3, 'a run of 4 clears exactly 3 cells (4 minus the birth cell)');
@@ -244,10 +245,10 @@ console.log('BUG-003 — a fresh run of 5 blasts nothing and clears its 5 cells 
   const extra = E.collectSpecialClears(matched, g, 8);
   assert(extra.size === 0, 'a freshly created special does NOT blast the 3x3 it would carve');
   for (const sp of specials) {
-    if (sp.len >= 5) g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'bomb', dir: null };
-    else if (sp.len === 4) g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'line', dir: sp.dir };
+    if (sp.spawn === 'bomb') g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'bomb', dir: null };
+    else if (sp.spawn === 'line') g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'line', dir: sp.dir };
   }
-  const keep = new Set(specials.filter((sp) => sp.len >= 4).map((sp) => E.key(sp.r, sp.c)));
+  const keep = new Set(specials.map((sp) => E.key(sp.r, sp.c)));
   const clearAll = new Set([...matched, ...extra]);
   for (const k of keep) clearAll.delete(k);
   assert(clearAll.size === 4, 'a run of 5 clears exactly 4 cells (5 minus the birth cell)');

@@ -36,11 +36,11 @@ function simulateResolve(grid, specials, matched) {
   // deterministically (mirror of game.js placement).
   const placed = E.resolveSpecials(specials);
   for (const sp of placed) {
-    if (sp.len >= 5) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
-    else if (sp.len === 4) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
+    if (sp.spawn === 'bomb') grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
+    else if (sp.spawn === 'line') grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
   }
   const clearAll = new Set([...matched, ...extra]);
-  for (const sp of placed) if (sp.len >= 4) clearAll.delete(E.key(sp.r, sp.c));
+  for (const sp of placed) clearAll.delete(E.key(sp.r, sp.c));
   return { extra, clearAll };
 }
 

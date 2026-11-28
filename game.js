@@ -405,10 +405,12 @@
 
     // Place new specials AFTER the blast pass so they stay inert in this step.
     // A created line blaster records its own orientation for later blasts.
+    // `placed` entries only exist because the run actually spawns a gem
+    // (len >= 4, spawn set) — see findMatches.
     for (const sp of placed) {
-      if (sp.len >= 5) {
+      if (sp.spawn === 'bomb') {
         grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
-      } else if (sp.len === 4) {
+      } else if (sp.spawn === 'line') {
         grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
       }
     }
@@ -417,10 +419,9 @@
     showPopup(`+${gained}${chain > 0 ? `  x${chain + 1}` : ''}`);
 
     // Full clear set: matched + blast cells, keeping the birth cell of any newly
-    // created special alive so it survives its own match. Only runs of length >= 4
-    // actually spawn a special (line/bomb); a plain 3-match (including the two
-    // arms of an L-shape) must clear completely — len-3 birth cells are NOT kept.
-    // Engine-backed via popSet.
+    // created special alive so it survives its own match. Only runs that spawn a
+    // gem (len >= 4, spawn set) keep their birth cell — a plain 3-match clears
+    // completely. Engine-backed via popSet (all entries in `placed` spawn).
     const clearAll = E.popSet(matched, placed, extraClear);
 
     // Animate pop on the cells that will actually be cleared.

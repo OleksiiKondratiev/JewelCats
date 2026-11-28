@@ -9,6 +9,12 @@
    plus / T shape), the longest run wins — a run of length >= 5 awards a
    bomb, length === 4 awards a line. Ties fall back to the first run in
    scan order (the horizontal one, since findMatches scans rows first).
+   The len → special rule lives in exactly one place: specialFor() below.
+   Match report (BUG-010): findMatches returns { matched, runs, specials } —
+   `runs` is every run of length >= 3, each carrying `spawn` = specialFor(len)
+   (len >= 5 → bomb, len === 4 → line, else null); `specials` is only the runs
+   that actually spawn a gem (spawn set). Consumers place/keep/clear via
+   `specials`; `runs` is for "which gems were hit".
    Loaded in the browser via <script src="engine.js"> (before game.js) which
    attaches to window.JewelEngine — this is the SINGLE source of truth for
    every match-3 rule; game.js binds to it instead of re-implementing any
@@ -20,11 +26,22 @@
 
   const key = (r, c) => `${r}-${c}`;
 
+  // The single len → special rule (BUG-010): a run of length >= 5 awards a
+  // bomb, length === 4 awards a line, anything shorter creates nothing.
+  function specialFor(len) {
+    if (len >= 5) return 'bomb';
+    if (len === 4) return 'line';
+    return null;
+  }
+
   // ---- Match detection ----
-  // Returns { matched: Set of "r-c" keys, specials: [{r,c,type,len,dir}] }
+  // Returns { matched: Set of "r-c" keys, runs: [{r,c,type,len,dir,spawn}],
+  //          specials: runs that actually spawn a gem (spawn set) }.
+  // Every run of length >= 3 is recorded in `runs`; `specials` is exactly the
+  // subset whose len >= 4 (spawn = 'line' or 'bomb').
   function findMatches(grid, size) {
     const matched = new Set();
-    const specials = [];
+    const runs = [];
 
     // horizontal
     for (let r = 0; r < size; r++) {
@@ -36,7 +53,7 @@
           if (len >= 3 && grid[r][runStart]) {
             addRun(matched, r, r, runStart, c - 1);
             const sr = r, sc = runStart + Math.floor(len / 2);
-            specials.push({ r: sr, c: sc, type: grid[r][sc]?.type, len, dir: 'h' });
+            runs.push({ r: sr, c: sc, type: grid[r][sc]?.type, len, dir: 'h', spawn: specialFor(len) });
           }
           runStart = c;
         }
@@ -53,14 +70,15 @@
           if (len >= 3 && grid[runStart][c]) {
             addRun(matched, runStart, r - 1, c, c);
             const sr = runStart + Math.floor(len / 2), sc = c;
-            specials.push({ r: sr, c: sc, type: grid[sr][sc]?.type, len, dir: 'v' });
+            runs.push({ r: sr, c: sc, type: grid[sr][sc]?.type, len, dir: 'v', spawn: specialFor(len) });
           }
           runStart = r;
         }
       }
     }
 
-    return { matched, specials };
+    // `specials` is exactly the runs that actually spawn a gem (spawn set).
+    return { matched, runs, specials: runs.filter((run) => run.spawn) };
   }
 
   // Add every cell in the rectangle [rStart..rEnd] x [cStart..cEnd].
@@ -170,14 +188,10 @@
   // The optional `extra` set adds blast cells (from pre-existing specials)
   // to the clear set — with the same keep rule — so the shipped game and the
   // Node tests share one implementation.
+  // All entries in `specials` actually spawn a gem (len >= 4) — see findMatches.
   function popSet(matched, specials, extra) {
     const keep = new Set();
-    for (const sp of specials || []) {
-      // Only a run that actually spawns a special gem (len>=4 -> line, len>=5 ->
-      // bomb) should have its birth cell preserved. A plain 3-match (or an L made
-      // of two 3-runs) must clear completely, so a len-3 run's center is NOT kept.
-      if (sp.len >= 4) keep.add(key(sp.r, sp.c));
-    }
+    for (const sp of specials || []) keep.add(key(sp.r, sp.c));
     const out = new Set();
     for (const k of matched) if (!keep.has(k)) out.add(k);
     if (extra) for (const k of extra) if (!keep.has(k)) out.add(k);
@@ -190,7 +204,9 @@
   // awards a line. Ties fall back to the first run in scan order (the
   // horizontal one). Returns one winning special per birth cell.
   function resolveSpecials(specials) {
-    const rank = (sp) => (sp.len >= 5 ? 2 : sp.len === 4 ? 1 : 0);
+    // Rank derives from the single len → special rule (specialFor): a bomb
+    // (len >= 5) beats a line (len === 4); the tie rule is scan order.
+    const rank = (sp) => (specialFor(sp.len) === 'bomb' ? 2 : 1);
     const best = new Map();
     for (const sp of specials) {
       const k = key(sp.r, sp.c);
@@ -217,7 +233,7 @@
   }
 
   const api = {
-    key, findMatches, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, resolveSpecials, makeGrid, gem,
+    key, findMatches, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, resolveSpecials, specialFor, makeGrid, gem,
   };
 
   root.JewelEngine = api;
