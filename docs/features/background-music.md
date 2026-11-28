@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-05 |
 | Item | #5 — background music on game events |
-| Status | Planned |
+| Status | Implemented |
 | Component | `game.js` (new `music` module), `index.html` (no markup changes) |
 | Affected lines | `game.js:144-159` (startGame), `game.js:163-175` (pauseGame), `game.js:180-198` (resumeGame), `game.js:233-246` (endGame) |
 | Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM/audio-bound features |

@@ -50,6 +50,7 @@
   const helpCloseBtn = document.getElementById('help-close-btn');
   const timerToggle = document.getElementById('timer-toggle');
   const soundToggle = document.getElementById('sound-toggle');
+  const musicToggle = document.getElementById('music-toggle');
 
   // ---- State ----
   let grid = [];                 // grid[row][col] = gem object | null
@@ -81,16 +82,12 @@
   // ---- Engine binding (single source of truth for the rules) ----
   const E = window.JewelEngine;
 
-  // ---- Sound effects (FEAT-04): procedural Web Audio, zero assets ----
-  // Lazy AudioContext — created on the first Start click (autoplay gating).
-  // Every sound is synthesized (oscillators + gain envelopes, or a generated
-  // noise buffer) — nothing is fetched or loaded. `enabled` is the master toggle
-  // from the Options menu. All calls are no-ops when the context is null/unborn
-  // (before the first Start, after a hard reload, or in a non-browser context).
-  const sfx = (() => {
+  // ---- Shared AudioContext (FEAT-04/05): one context for the whole game ----
+  // Lazy — created on the first Start click (autoplay gating) and resumed after
+  // a tab switch. Every consumer (sfx, music) goes through this module so the
+  // game never holds two contexts.
+  const audioCtx = (() => {
     let ctx = null;
-    let enabled = true;
-
     function ensure() {
       if (ctx) {
         if (ctx.state === 'suspended') ctx.resume();   // tab switch / autoplay
@@ -100,6 +97,18 @@
       try { ctx = new AudioContext(); } catch (e) { ctx = null; }
       return ctx;
     }
+    return { ensure, get: () => ctx };
+  })();
+
+  // ---- Sound effects (FEAT-04): procedural Web Audio, zero assets ----
+  // Every sound is synthesized (oscillators + gain envelopes, or a generated
+  // noise buffer) — nothing is fetched or loaded. `enabled` is the master toggle
+  // from the Options menu. All calls are no-ops when the context is null/unborn
+  // (before the first Start, after a hard reload, or in a non-browser context).
+  const sfx = (() => {
+    let enabled = true;
+
+    function ensure() { return audioCtx.ensure(); }
 
     function tone(opts) {
       const c = ensure();
@@ -143,7 +152,7 @@
     return {
       // Unlock the AudioContext — call from the first user gesture (Start click)
       // so the browser autoplay policy lets sounds through. Idempotent.
-      unlock() { ensure(); },
+      unlock() { audioCtx.ensure(); },
       setEnabled(v) { enabled = v; },
       isEnabled() { return enabled; },
       // Match pop — short blip, pitch rises slightly with chain depth.
@@ -176,6 +185,92 @@
       gameOver() {
         tone({ freq: 440, type: 'sine', duration: 0.2, volume: 0.3, when: 0 });
         tone({ freq: 330, type: 'sine', duration: 0.4, volume: 0.3, when: 0.2 });
+      }
+    };
+  })();
+
+  // ---- Background music (FEAT-05): procedural chiptune loop, zero assets ----
+  // A small generative step-sequencer on the shared AudioContext. A triangle
+  // bassline (one note per 4 steps) + a square-wave melody (sparse 16-step loop),
+  // each note an oscillator + gain envelope — no samples, no fetches. The loop
+  // advances via a pending setTimeout; every start/pause/resume/stop is guarded
+  // by `playing` so a stale timer can never fire after endGame.
+  // `enabled` resets to true on each new startGame (per-run, not persisted).
+  const music = (() => {
+    let enabled = true;
+    let playing = false;
+    let step = 0;
+    let timeoutId = null;
+
+    const STEPS = 16;
+    const STEP_MS = 180;
+    // 16-step loop; frequencies in Hz, null = silence.
+    const MELODY = [
+      440.00, null, 523.25, null,
+      587.33, null, 523.25, null,
+      440.00, null, 392.00, null,
+      523.25, 587.33, 659.25, null
+    ];
+    // One bass note every 4 steps (4 bars): A2, C3, G2, D3
+    const BASS = [110.00, 130.81, 98.00, 146.83];
+
+    function playNote(freq, type, duration, volume) {
+      const c = audioCtx.ensure();
+      if (!c || !enabled) return;
+      const t0 = c.currentTime;
+      const osc = c.createOscillator();
+      const gain = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0, t0);
+      gain.gain.linearRampToValueAtTime(volume, t0 + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+      osc.connect(gain); gain.connect(c.destination);
+      osc.start(t0); osc.stop(t0 + duration + 0.05);
+    }
+
+    function scheduleStep() {
+      if (!playing) return;
+      const c = audioCtx.ensure();
+      if (!c || !enabled) { playing = false; return; }   // bail — context dead or muted
+      const i = step % STEPS;
+      if (i % 4 === 0) playNote(BASS[Math.floor(i / 4) % BASS.length], 'triangle', 0.16, 0.18);
+      const m = MELODY[i];
+      if (m) playNote(m, 'square', 0.14, 0.07);
+      step = (i + 1) % STEPS;
+      timeoutId = setTimeout(() => {
+        if (!playing) return;
+        scheduleStep();
+      }, STEP_MS);
+    }
+
+    return {
+      setEnabled(v) { enabled = v; },
+      isEnabled() { return enabled; },
+      start() {
+        if (playing) return;
+        if (!enabled) return;
+        const c = audioCtx.ensure();
+        if (!c) return;                       // context not born yet (pre-Start)
+        playing = true;
+        scheduleStep();
+      },
+      pause() {
+        if (!playing) return;
+        playing = false;
+        if (timeoutId !== null) { clearTimeout(timeoutId); timeoutId = null; }
+      },
+      resume() {
+        if (playing) return;
+        if (!enabled) return;
+        const c = audioCtx.ensure();
+        if (!c) return;
+        playing = true;
+        scheduleStep();
+      },
+      stop() {
+        playing = false;
+        if (timeoutId !== null) { clearTimeout(timeoutId); timeoutId = null; }
       }
     };
   })();
@@ -261,11 +356,13 @@
   function startGame() {
     runId++;                   // cancel any in-flight cascade from a previous run
     sfx.unlock();              // FEAT-04: create/resume the AudioContext on the Start gesture
+    timerEnabled = true;          // per-run toggle — resets on every new game (FEAT-06)
+    timerToggle.checked = true;
+    music.setEnabled(true);       // per-run toggle — resets on every new game (FEAT-05)
+    musicToggle.checked = true;
     score = 0;
     moves = START_MOVES;
     timeLeft = START_TIME;
-    timerEnabled = true;          // per-run toggle — resets on every new game (FEAT-06)
-    timerToggle.checked = true;
     selected = null;
     busy = false;
     state = 'playing';
@@ -275,6 +372,7 @@
     renderBoard();
     updateHud();
     overlay.classList.add('hidden');
+    music.start();                // FEAT-05: begin the chiptune loop on the Start gesture
     startTimer();
     updateButtons();
   }
@@ -354,6 +452,7 @@
     clearInterval(timerId);
     busy = false;
     deselect();
+    music.pause();            // FEAT-05: suspend the loop (the pending note may finish)
     if (opts.overlay !== false) {
       overlay.classList.remove('hidden');
       ovTitle.textContent = 'Paused ⏸';
@@ -372,6 +471,7 @@
     overlay.classList.add('hidden');
     busy = false;
     startTimer();              // clock continues from timeLeft — never double-counted
+    music.resume();             // FEAT-05: re-arm the loop from the current step
     updateButtons();
     if (findMatches().matched.size === 0) {
       if (moves <= 0) {
@@ -432,6 +532,7 @@
     busy = true;
     deselect();
     sfx.gameOver();                // FEAT-04: descending phrase on run end
+    music.stop();                 // FEAT-05: cancel the loop entirely on run end
     ovTitle.textContent = title;
     ovText.textContent = 'Great game! Ready for another round? 🐾';
     ovFinal.textContent = score;
@@ -741,11 +842,24 @@
     sfx.setEnabled(soundToggle.checked);
   });
 
-  // Opening the Options menu reflects the current timer state (per-run reset
-  // already set it to true in startGame / endGame).
+  // Music toggle (FEAT-05): flips the background-music loop on/off. Resets to
+  // enabled on each new game (per-run). On: resume from the current step; off:
+  // suspend the loop. Independent of the sound-effect toggle (FEAT-04).
+  musicToggle.addEventListener('change', () => {
+    music.setEnabled(musicToggle.checked);
+    if (musicToggle.checked) {
+      music.resume();                      // re-arm the loop from the current step
+    } else {
+      music.pause();                        // suspend the loop
+    }
+  });
+
+  // Opening the Options menu reflects the current state — the timer/music toggles
+  // are reset per-run in startGame, the sound toggle persists across runs.
   function syncTimerToggle() {
     timerToggle.checked = timerEnabled;
     soundToggle.checked = sfx.isEnabled();
+    musicToggle.checked = music.isEnabled();
   }
 
   // Close via the button inside each panel or via the Esc key.
