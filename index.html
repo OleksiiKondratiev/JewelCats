@@ -677,7 +677,31 @@
       line-height: 1.4;
     }
 
-    .option-note {
+    .option-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.6rem 0.75rem;
+    background: #1b1430;
+    border: 1px solid #3a2a5a;
+    border-radius: 0.6rem;
+    cursor: pointer;
+  }
+  .option-row input[type='checkbox'] {
+    margin-top: 0.2rem;
+    width: 1.1rem;
+    height: 1.1rem;
+    accent-color: #a78bfa;
+    cursor: pointer;
+  }
+  .option-row span {
+    color: #e8e3f5;
+    font-size: 0.95rem;
+    line-height: 1.35;
+  }
+  .option-row small { color: #b0a5cc; font-size: 0.8rem; }
+
+  .option-note {
       font-size: 9px;
       line-height: 1.7;
       opacity: 0.75;
@@ -777,8 +801,11 @@
           <div class="menu-panel hidden" id="options-panel">
             <h2>⚙ Options</h2>
             <p>Settings arrive with their own items:</p>
+            <label class="option-row" for="timer-toggle">
+              <input type="checkbox" id="timer-toggle" checked />
+              <span>⏱ Timer <small>(on/off — stops the clock, shows ∞)</small></span>
+            </label>
             <div class="option-note">
-              <strong>Timer</strong> (on/off) → FEAT-06<br />
               <strong>Sound effects</strong> → FEAT-04<br />
               <strong>Background music</strong> → FEAT-05<br />
               <strong>Mute all</strong> + <strong>Reset high score</strong> → FEAT-08

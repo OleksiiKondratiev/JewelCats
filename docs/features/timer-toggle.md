@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-06 |
 | Item | #6 — timer on/off toggle |
-| Status | Planned |
+| Status | Implemented |
 | Component | `game.js` (`startTimer`, `updateHud`, `startGame`), `index.html` (no markup changes — the toggle lives in Options, FEAT-07) |
 | Affected lines | `game.js:217-225` (startTimer), `game.js:227-231` (updateHud), `game.js:144-159` (startGame) |
 | Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM-bound features |

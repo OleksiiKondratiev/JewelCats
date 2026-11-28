@@ -48,6 +48,7 @@
   const helpPanel = document.getElementById('help-panel');
   const optionsCloseBtn = document.getElementById('options-close-btn');
   const helpCloseBtn = document.getElementById('help-close-btn');
+  const timerToggle = document.getElementById('timer-toggle');
 
   // ---- State ----
   let grid = [];                 // grid[row][col] = gem object | null
@@ -67,6 +68,9 @@
   // frozen — the menu open/close path is the single source of state truth.
   let menuOpen = false;
   let menuPausedByUs = false;
+  // Live timer toggle (FEAT-06): when off the clock freezes, shows ∞ and never
+  // ends the run on timeout. Per-run only — reset to true on each startGame.
+  let timerEnabled = true;
 
   // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb', dir: null | 'h' | 'v', id }
   // `dir` records the orientation a line gem was created with ('h' = clears its row,
@@ -159,6 +163,8 @@
     score = 0;
     moves = START_MOVES;
     timeLeft = START_TIME;
+    timerEnabled = true;          // per-run toggle — resets on every new game (FEAT-06)
+    timerToggle.checked = true;
     selected = null;
     busy = false;
     state = 'playing';
@@ -194,6 +200,7 @@
     if (kind === 'options') {
       optionsPanel.classList.remove('hidden');
       helpPanel.classList.add('hidden');
+      syncTimerToggle();          // reflect the live timer state in the checkbox
     } else {
       helpPanel.classList.remove('hidden');
       optionsPanel.classList.add('hidden');
@@ -300,6 +307,7 @@
 
   function startTimer() {
     clearInterval(timerId);
+    if (!timerEnabled) return;     // clock off — never arm the interval (FEAT-06)
     timerId = setInterval(() => {
       if (state !== 'playing') return;
       timeLeft--;
@@ -311,7 +319,7 @@
   function updateHud() {
     scoreEl.textContent = score;
     movesEl.textContent = moves;
-    timerEl.textContent = timeLeft;
+    timerEl.textContent = timerEnabled ? timeLeft : '∞';
   }
 
   function endGame(title) {
@@ -599,6 +607,25 @@
   // Options / Help open the modal menu — the run pauses if it is playing.
   optionsBtn.addEventListener('click', () => openMenu('options'));
   helpBtn.addEventListener('click', () => openMenu('help'));
+
+  // Timer toggle (FEAT-06): flips the live clock — off freezes the interval and
+  // shows ∞ (timeLeft preserved); on resumes from the frozen value. The
+  // per-run reset lives in startGame().
+  timerToggle.addEventListener('change', () => {
+    timerEnabled = timerToggle.checked;
+    if (timerEnabled) {
+      startTimer();                       // resume from the frozen timeLeft
+    } else {
+      clearInterval(timerId);
+    }
+    updateHud();
+  });
+
+  // Opening the Options menu reflects the current timer state (per-run reset
+  // already set it to true in startGame / endGame).
+  function syncTimerToggle() {
+    timerToggle.checked = timerEnabled;
+  }
 
   // Close via the button inside each panel or via the Esc key.
   optionsCloseBtn.addEventListener('click', () => closeMenu());
