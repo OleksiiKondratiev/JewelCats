@@ -530,6 +530,46 @@
       gap: 10px;
       font-size: 11px;
       opacity: 0.85;
+      flex-wrap: wrap;
+    }
+
+    .footer-buttons {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .footer-buttons button {
+      font-family: inherit;
+      font-size: 10px;
+      color: #fff;
+      cursor: pointer;
+      padding: 8px 10px;
+      border: 1px solid var(--neon-cyan);
+      border-radius: 10px;
+      background: rgba(77, 208, 255, 0.10);
+      box-shadow: 0 0 8px rgba(77, 208, 255, 0.25);
+      transition: transform 0.12s, box-shadow 0.12s, background 0.12s;
+      white-space: nowrap;
+    }
+
+    .footer-buttons button:hover:not(:disabled) {
+      transform: scale(1.05);
+      background: rgba(77, 208, 255, 0.22);
+      box-shadow: 0 0 14px rgba(77, 208, 255, 0.5);
+    }
+
+    .footer-buttons button:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    /* A disabled footer while a modal menu is open — the menu is the surface. */
+    .footer-buttons button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
     }
 
     @media (min-width: 821px) {
@@ -537,6 +577,135 @@
         flex-direction: column;
         align-items: center;
       }
+
+      .footer-buttons {
+        flex-direction: column;
+        align-items: center;
+        width: 100%;
+      }
+
+      .footer-buttons button {
+        width: 100%;
+      }
+    }
+
+    /* ---- Modal menu (Options / Help) — same base pattern as .overlay ------
+        One shared container over the board; two panels (options/help) inside it.
+        Shown above the pause/intro overlay (which is hidden while open). */
+    .menu-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(13, 6, 32, 0.88);
+      backdrop-filter: blur(5px);
+      border-radius: 14px;
+      z-index: 30;
+    }
+
+    .menu-panel {
+      width: min(430px, 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 18px;
+      background: rgba(20, 10, 42, 0.95);
+      border: 2px solid var(--neon-purple);
+      border-radius: 16px;
+      box-shadow: 0 0 22px rgba(180, 115, 255, 0.35), inset 0 0 12px rgba(180, 115, 255, 0.12);
+      text-align: center;
+      overflow-y: auto;
+      max-height: 100%;
+    }
+
+    .menu-panel h2 {
+      font-size: 17px;
+      color: #fff;
+      text-shadow: 0 0 12px var(--neon-pink), 0 0 24px var(--neon-purple);
+      line-height: 1.4;
+    }
+
+    .menu-panel p {
+      font-size: 11px;
+      line-height: 1.7;
+      opacity: 0.9;
+      max-width: 380px;
+    }
+
+    .menu-panel .help-rule {
+      text-align: left;
+      font-size: 10px;
+      line-height: 1.7;
+      padding: 10px 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+    }
+
+    .menu-panel .help-rule li {
+      margin-left: 16px;
+      margin-top: 3px;
+    }
+
+    /* Options rows (FEAT-04/05/06/08 wire these up) — flex label/checkbox pair. */
+    .option-row {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      text-align: left;
+      padding: 9px 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .option-row input {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      cursor: pointer;
+      accent-color: var(--neon-cyan);
+    }
+
+    .option-row span {
+      font-size: 11px;
+      line-height: 1.4;
+    }
+
+    .option-note {
+      font-size: 9px;
+      line-height: 1.7;
+      opacity: 0.75;
+      text-align: left;
+      padding: 8px 10px;
+      border: 1px dashed rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+    }
+
+    .menu-close {
+      font-family: inherit;
+      font-size: 12px;
+      color: #fff;
+      cursor: pointer;
+      padding: 10px 16px;
+      border: 2px solid var(--neon-cyan);
+      border-radius: 12px;
+      background: rgba(77, 208, 255, 0.14);
+      box-shadow: 0 0 12px rgba(77, 208, 255, 0.35);
+      transition: transform 0.12s, box-shadow 0.12s, background 0.12s;
+      align-self: center;
+      margin-top: 4px;
+    }
+
+    .menu-close:hover {
+      transform: scale(1.04);
+      background: rgba(77, 208, 255, 0.25);
+      box-shadow: 0 0 18px rgba(77, 208, 255, 0.55);
     }
 
     /* Universal hide helper */
@@ -581,7 +750,12 @@
 
       <div class="footer">
         <span id="hint-msg">Tip: match 4 for a line blaster 🐾</span>
-        <button id="restart-btn">↻ New Game</button>
+        <div class="footer-buttons">
+          <button id="start-pause-btn">▶ Start</button>
+          <button id="new-game-btn">↻ New Game</button>
+          <button id="options-btn">⚙ Options</button>
+          <button id="help-btn">? Help</button>
+        </div>
       </div>
     </div>
 
@@ -594,6 +768,50 @@
             big!</p>
           <div class="final-score hidden" id="final-score">0</div>
           <button id="start-btn">▶ Start</button>
+        </div>
+
+        <!-- Modal menu (Options / Help). Shared container; two panels inside.
+             Hidden by default. The pause/intro overlay is hidden while a menu is
+             open — the menu is the visible surface. -->
+        <div class="menu-overlay hidden" id="menu-overlay">
+          <div class="menu-panel hidden" id="options-panel">
+            <h2>⚙ Options</h2>
+            <p>Settings arrive with their own items:</p>
+            <div class="option-note">
+              <strong>Timer</strong> (on/off) → FEAT-06<br />
+              <strong>Sound effects</strong> → FEAT-04<br />
+              <strong>Background music</strong> → FEAT-05<br />
+              <strong>Mute all</strong> + <strong>Reset high score</strong> → FEAT-08
+            </div>
+            <button class="menu-close" id="options-close-btn">✕ Close</button>
+          </div>
+          <div class="menu-panel hidden" id="help-panel">
+            <h2>? Help</h2>
+            <div class="help-rule">
+              <strong>How to play</strong>
+              <ul>
+                <li>Swap neighboring cats to line up <strong>3+</strong> of the same color.</li>
+                <li>Match 4 → <strong>line blaster</strong> · match 5 → <strong>bomb</strong>.</li>
+                <li>Cascades build a chain — every chain level adds +25% to the points.</li>
+              </ul>
+            </div>
+            <div class="help-rule">
+              <strong>Scoring</strong>
+              <ul>
+                <li>60 pts per cell removed × the chain multiplier.</li>
+                <li>Diagonal / T-L shapes, rainbow specials, stage bonuses → FEAT-02/03/08.</li>
+              </ul>
+            </div>
+            <div class="help-rule">
+              <strong>Controls</strong>
+              <ul>
+                <li>Click or swipe on the board to swap.</li>
+                <li>Start/Pause resumes or pauses the run.</li>
+                <li>Esc or the Close button closes this panel.</li>
+              </ul>
+            </div>
+            <button class="menu-close" id="help-close-btn">✕ Close</button>
+          </div>
         </div>
       </div>
     </div>

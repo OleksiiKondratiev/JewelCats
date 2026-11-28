@@ -39,7 +39,15 @@
   const ovText = document.getElementById('ov-text');
   const ovFinal = document.getElementById('final-score');
   const startBtn = document.getElementById('start-btn');
-  const restartBtn = document.getElementById('restart-btn');
+  const startPauseBtn = document.getElementById('start-pause-btn');
+  const newGameBtn = document.getElementById('new-game-btn');
+  const optionsBtn = document.getElementById('options-btn');
+  const helpBtn = document.getElementById('help-btn');
+  const menuOverlay = document.getElementById('menu-overlay');
+  const optionsPanel = document.getElementById('options-panel');
+  const helpPanel = document.getElementById('help-panel');
+  const optionsCloseBtn = document.getElementById('options-close-btn');
+  const helpCloseBtn = document.getElementById('help-close-btn');
 
   // ---- State ----
   let grid = [];                 // grid[row][col] = gem object | null
@@ -54,6 +62,11 @@
   // Monotonic run token: every scheduled async step captures it and no-ops
   // once it changes (pause / endGame / new game). BUG-006.
   let runId = 0;
+  // Menu session bookkeeping: a modal menu (Options / Help) is the visible
+  // surface over the board. While it is open the footer is inert and the run is
+  // frozen — the menu open/close path is the single source of state truth.
+  let menuOpen = false;
+  let menuPausedByUs = false;
 
   // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb', dir: null | 'h' | 'v', id }
   // `dir` records the orientation a line gem was created with ('h' = clears its row,
@@ -150,6 +163,7 @@
     busy = false;
     state = 'playing';
     gemSeq = 0;
+    hideMenu();                  // a fresh run must never inherit a stale menu
     buildBoard();
     renderBoard();
     updateHud();
@@ -158,19 +172,86 @@
     updateButtons();
   }
 
+  // ---- Modal menu (Options / Help) ----
+  // The menu is a modal over the board: while it is open the run is frozen
+  // (playing -> paused machinery, WITHOUT the pause overlay — the menu is the
+  // visible surface) and the footer is inert. closeMenu() restores the prior
+  // surface: the run resumes only when the menu itself paused it.
+  function openMenu(kind) {
+    if (menuOpen) return;       // a second menu can never open over the first
+    menuOpen = true;
+    menuPausedByUs = false;
+
+    // Pause machinery — the same freeze the pause button uses, with the pause
+    // overlay kept hidden (the menu is the visible surface instead).
+    if (state === 'playing') {
+      menuPausedByUs = true;
+      pauseGame({ overlay: false });
+    }
+
+    // Idle / over / already-paused: nothing to resume, the menu is the surface.
+    overlay.classList.add('hidden');
+    if (kind === 'options') {
+      optionsPanel.classList.remove('hidden');
+      helpPanel.classList.add('hidden');
+    } else {
+      helpPanel.classList.remove('hidden');
+      optionsPanel.classList.add('hidden');
+    }
+    menuOverlay.classList.remove('hidden');
+    setFooterDisabled(true);
+    updateButtons();
+  }
+
+  function closeMenu() {
+    if (!menuOpen) return;
+    const wasPausedByUs = menuPausedByUs;
+    hideMenu();
+    if (wasPausedByUs) {
+      resumeGame();              // the menu paused the run — resuming is its job
+      return;
+    }
+    // Idle / over / already-paused: restore the surface the menu covered.
+    overlay.classList.remove('hidden');
+    updateButtons();
+  }
+
+  function hideMenu() {
+    if (!menuOpen) return;
+    menuOpen = false;
+    menuPausedByUs = false;
+    menuOverlay.classList.add('hidden');
+    optionsPanel.classList.add('hidden');
+    helpPanel.classList.add('hidden');
+    setFooterDisabled(false);
+  }
+
+  // While a modal menu is open the footer is inert — the menu is the surface.
+  function setFooterDisabled(disabled) {
+    for (const btn of [startPauseBtn, newGameBtn, optionsBtn, helpBtn]) {
+      btn.disabled = disabled;
+    }
+  }
+
   // Pause the run: freeze the board, stop the clock, cancel the pending cascade.
   // The board and the score are preserved — resumeGame() clears the freeze.
-  function pauseGame() {
+  // Pause the run: freeze the board, stop the clock, cancel the pending cascade.
+  // The board and the score are preserved — resumeGame() clears the freeze.
+  // `opts.overlay === false` keeps the pause overlay hidden (the modal menu is
+  // the visible surface instead) — reused by openMenu() so one machinery does both.
+  function pauseGame(opts = {}) {
     if (state !== 'playing') return;
     state = 'paused';
     runId++;                   // every pending callback from this run becomes a no-op
     clearInterval(timerId);
     busy = false;
     deselect();
-    overlay.classList.remove('hidden');
-    ovTitle.textContent = 'Paused ⏸';
-    ovText.textContent = 'Take a break — your progress is safe. 🐾';
-    ovFinal.classList.add('hidden');
+    if (opts.overlay !== false) {
+      overlay.classList.remove('hidden');
+      ovTitle.textContent = 'Paused ⏸';
+      ovText.textContent = 'Take a break — your progress is safe. 🐾';
+      ovFinal.classList.add('hidden');
+    }
     updateButtons();
   }
 
@@ -197,21 +278,24 @@
     }
   }
 
-  // Keep every button label honest for the current state (BUG-005).
+  // Keep every button label honest for the current state (BUG-005). The
+  // footer start-pause button toggles Start / Pause / Resume / Play Again;
+  // New Game is always offered; the overlay CTA mirrors the same states.
   function updateButtons() {
     if (state === 'playing') {
       startBtn.textContent = '▶ Start';
-      restartBtn.textContent = '⏸ Pause';
+      startPauseBtn.textContent = '⏸ Pause';
     } else if (state === 'paused') {
       startBtn.textContent = '▶ Resume 🐾';
-      restartBtn.textContent = '▶ Resume';
+      startPauseBtn.textContent = '▶ Resume 🐾';
     } else if (state === 'over') {
       startBtn.textContent = '↻ Play Again 🐾';
-      restartBtn.textContent = '↻ Play Again';
+      startPauseBtn.textContent = '↻ Play Again 🐾';
     } else {
       startBtn.textContent = '▶ Start';
-      restartBtn.textContent = '↻ New Game';
+      startPauseBtn.textContent = '▶ Start';
     }
+    newGameBtn.textContent = '↻ New Game';
   }
 
   function startTimer() {
@@ -232,6 +316,7 @@
 
   function endGame(title) {
     if (state === 'over') return;   // idempotent: a second call cannot overwrite the title
+    hideMenu();                    // the run is over — never inherit a stale menu
     state = 'over';
     runId++;                        // cancel every pending callback of this run
     clearInterval(timerId);
@@ -492,16 +577,34 @@
   }
 
   // ---- Wiring ----
-  // One handler, one dispatch per state: idle -> start, playing -> pause,
-  // paused -> resume, over -> restart (BUG-005).
+  // Overlay CTA (big button): idle/over -> start, paused -> resume (unchanged).
   startBtn.addEventListener('click', () => {
     if (state === 'paused') resumeGame();
     else startGame();
   });
-  restartBtn.addEventListener('click', () => {
-    if (state === 'playing') pauseGame();
-    else if (state === 'paused') resumeGame();
+
+  // Footer Start/Pause toggles the run: idle/over -> start, playing -> pause,
+  // paused -> resume (BUG-005).
+  startPauseBtn.addEventListener('click', () => {
+    if (state === 'paused') resumeGame();
+    else if (state === 'playing') pauseGame();
     else startGame();
+  });
+
+  // New Game always starts a fresh run (available at any state).
+  newGameBtn.addEventListener('click', () => {
+    startGame();
+  });
+
+  // Options / Help open the modal menu — the run pauses if it is playing.
+  optionsBtn.addEventListener('click', () => openMenu('options'));
+  helpBtn.addEventListener('click', () => openMenu('help'));
+
+  // Close via the button inside each panel or via the Esc key.
+  optionsCloseBtn.addEventListener('click', () => closeMenu());
+  helpCloseBtn.addEventListener('click', () => closeMenu());
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && menuOpen) closeMenu();
   });
 
   // Initial board preview behind the start overlay
