@@ -25,13 +25,15 @@ unless the user explicitly asks.
 | `board-fit.js` | responsive board sizing |
 | `tests/engine.test.js` | zero-dependency Node suite; helpers `assert`, `eq`, `gridFromRows`, `makeGrid` |
 | `docs/bugs/` | work-item board (`README.md`), `_TEMPLATE.md`, `repro.js` defect harness |
-| `.agents/skills/` | repo skills; `skills-lock.json` records externally sourced skills — the pin is not currently verifiable (BUG-014, see `docs/runbooks/agent-skills.md`) |
+| `.agents/skills/` | repo skills; `skills-lock.json` pins every tracked skill and `node scripts/skills-verify.js` verifies it |
+| `scripts/skills-verify.js` | zero-dependency verifier for the skills pin |
 
 ## Commands
 
 ```bash
 node tests/engine.test.js   # unit suite — must stay green (51 assertions)
 node docs/bugs/repro.js     # defect harness — exit 1 = a documented defect is still present
+node scripts/skills-verify.js  # skills pin — exit 1 = a tracked skill drifted
 ```
 
 There is no lint, type-check or build command; do not invent one. `game.js` and `index.html` have
@@ -119,8 +121,8 @@ CI workflows, skills. Improve an existing reusable asset before creating a new o
 Skills live in `.agents/skills/<name>/SKILL.md` with `name` + `description` frontmatter; `name`
 must match the directory, and the body stays under 500 lines. This repository ships
 `validate-change`, `security-review`, `work-item` (plus `grill-me`, externally sourced and recorded in
-`skills-lock.json`). Skill provenance, the verification gap in that lockfile (BUG-014) and the refresh
-procedure are documented in `docs/runbooks/agent-skills.md`.
+`skills-lock.json`, which pins every tracked skill and is verified by `node scripts/skills-verify.js`.
+Skill provenance and the refresh procedure are documented in `docs/runbooks/agent-skills.md`.
 
 Documentation is part of the deliverable: create or update docs whenever an implementation
 introduces new architecture, workflow, automation, deployment process or recurring procedure.

@@ -1,11 +1,28 @@
 {
-  "version": 1,
+  "version": 2,
+  "note": "Pins the installed SKILL.md content of every tracked skill. Verified by `node scripts/skills-verify.js` — do not hand-edit computedHash. Upstream provenance is recorded for grill-me only; the other three are repo-owned.",
   "skills": {
     "grill-me": {
       "source": "mattpocock/skills",
       "sourceType": "github",
       "skillPath": "skills/productivity/grill-me/SKILL.md",
-      "computedHash": "9cdbb4b8f7a3aeaef82e6230c9e823500d4a8a1214c726cf342cf9829d34fc7d"
+      "path": ".agents/skills/grill-me/SKILL.md",
+      "computedHash": "ba39719ace650aaba728c52e61e7010bc5dec7d80d26d9825b2bb14e1aceb20a"
+    },
+    "security-review": {
+      "source": "repo",
+      "path": ".agents/skills/security-review/SKILL.md",
+      "computedHash": "d3c49ae8b14a35045cff7ea527e9e65b526392b04cf2a5fa78c84f4eb76e5de3"
+    },
+    "validate-change": {
+      "source": "repo",
+      "path": ".agents/skills/validate-change/SKILL.md",
+      "computedHash": "bb130f3185a168a34015a3aba170301d02b2d4a71adf44db7dafab9476b7fc15"
+    },
+    "work-item": {
+      "source": "repo",
+      "path": ".agents/skills/work-item/SKILL.md",
+      "computedHash": "8ff858f68269b7bf60abd116cd0c31fc6f31b9df467453403c34f488c9686032"
     }
   }
 }

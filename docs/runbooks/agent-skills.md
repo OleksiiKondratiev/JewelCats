@@ -16,37 +16,36 @@ BUG-015 (`grill-me` was a no-op).
 The `.gitignore` comment names both halves of the split so it does not drift back. If you add agent
 config, decide which column it belongs to before you create the file.
 
-## Inventory (2026-11-20)
+## Inventory (2026-11-28)
 
 | Skill | Owner | In `skills-lock.json` | Notes |
 |---|---|---|---|
-| `validate-change` | repo | no | Validation gate |
-| `security-review` | repo | no | Security checklist |
-| `work-item` | repo | no | Defect lifecycle through `docs/bugs/` |
+| `validate-change` | repo | yes | Validation gate |
+| `security-review` | repo | yes | Security checklist |
+| `work-item` | repo | yes | Defect lifecycle through `docs/bugs/` |
 | `grill-me` | external (`mattpocock/skills`) | yes | Body rewritten locally — see below |
 
 `grill-me/agents/openai.yaml` is upstream bundle metadata (display name, `allow_implicit_invocation`)
-and is not represented in the lockfile at all.
+and is not represented in the lockfile — it is not hashed or verified; the pin covers the `SKILL.md`
+body only.
 
-## Verification gap — read this before trusting the lockfile (BUG-014)
+## Verification — the pin is real (BUG-014, resolved 2026-11-28)
 
-`skills-lock.json` pins `grill-me` with:
+`skills-lock.json` records the sha256 of each installed `SKILL.md`, and `scripts/skills-verify.js`
+checks every entry against the file on disk:
 
+```bash
+node scripts/skills-verify.js    # exit 0 = all 4 skills match; exit 1 = at least one drift
 ```
-"computedHash": "9cdbb4b8f7a3aeaef82e6230c9e823500d4a8a1214c726cf342cf9829d34fc7d"
+
+It fails on three kinds of drift: missing file, hash mismatch, and frontmatter `name` that does not
+match the skill key. Editing a skill body invalidates its pin — re-record the hash deliberately and
+say what changed:
+
+```bash
+shasum -a 256 .agents/skills/<name>/SKILL.md    # copy into the lockfile, then re-verify
 ```
 
-That hash matches nothing available in this repository:
-
-| State | `shasum -a 256` of `SKILL.md` |
-|---|---|
-| recorded in the lockfile | `9cdbb4b8…` |
-| as installed, before the BUG-015 rewrite (157 B) | `caaf8b8d…` |
-| as installed, after the BUG-015 rewrite (1752 B) | `ba39719a…` |
-
-There is no installer, verifier or CI step that reads the file, so nothing fails when it goes stale.
-The mismatch is currently **unresolved by design** — BUG-014 lists the options. Until it is resolved,
-treat `skills-lock.json` as provenance metadata, not as an integrity check.
 
 ## Why `grill-me` deliberately does not match upstream
 
@@ -66,9 +65,8 @@ git ls-files .agents skills-lock.json AGENTS.md
 # confirm the ignore policy (git prints the LAST matching pattern, not the only one)
 git check-ignore -v .vscode/settings.json .DS_Store cats/.DS_Store cats/sub/.DS_Store
 
-# the BUG-014 gap, in two lines
-grep computedHash skills-lock.json
-shasum -a 256 .agents/skills/grill-me/SKILL.md
+# the BUG-014 gate — exits non-zero on any drift
+node scripts/skills-verify.js
 
 # the BUG-013 hygiene gate — must print the fallback, not a file list
 git status --porcelain -uall | grep '^??' || echo 'nothing untracked'
@@ -79,9 +77,10 @@ git status --porcelain -uall | grep '^??' || echo 'nothing untracked'
 1. `.agents/skills/<name>/SKILL.md`, with frontmatter `name` **matching the directory** and a body
    under 500 lines (current bodies: 37–66 lines).
 2. Prefer extending an existing skill over adding a near-duplicate.
-3. Externally sourced: add a `source` / `sourceType` / `skillPath` entry to `skills-lock.json` and
-   say in the skill body that it was modified locally. A `computedHash` you cannot verify is worse
-   than none — see BUG-014.
+3. Every tracked skill is pinned in `skills-lock.json` — give it an entry (`path` + `computedHash`
+   for repo-owned skills; `source` / `sourceType` / `skillPath` plus those for an externally sourced one),
+   then run `node scripts/skills-verify.js`. If a skill body is edited locally, re-record the hash
+   deliberately and record the divergence in the skill body.
 4. If a new skill changes how work is validated or documented, update `AGENTS.md` in the same commit;
    it is the entry point agents actually read.
 

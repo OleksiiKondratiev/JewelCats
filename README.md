@@ -33,8 +33,8 @@ node docs/bugs/repro.js     # reproduces the documented engine defects (exit 1 =
 [`AGENTS.md`](AGENTS.md) is the operating contract for both humans and AI agents: the commands
 above, code conventions, the validation gate and where documentation belongs. Repeated procedures
 are packaged as skills under `.agents/skills/` (`SKILL.md` per skill); externally sourced skills
-are pinned in `skills-lock.json` — that lockfile is **not currently verifiable**, see
-[`docs/runbooks/agent-skills.md`](docs/runbooks/agent-skills.md) and BUG-014.
+are pinned in `skills-lock.json` — a verifiable pin checked by `node scripts/skills-verify.js`, see
+[`docs/runbooks/agent-skills.md`](docs/runbooks/agent-skills.md).
 
 ## Known issues
 

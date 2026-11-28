@@ -5,7 +5,7 @@
 | ID | BUG-014 |
 | Severity | Low |
 | Type | Repo hygiene / tooling |
-| Status | Open |
+| Status | Fixed (option A — the pin is real, verified 2026-11-28) |
 | Component | `skills-lock.json` |
 | Affected lines | `skills-lock.json:3-10` (`skills` map), `skills-lock.json:8` (`computedHash`) |
 | Repro | `shasum -a 256 .agents/skills/grill-me/SKILL.md` and compare with `computedHash` |
@@ -80,12 +80,22 @@ trust.
 
 ## Acceptance criteria
 
-- [ ] `skills-lock.json` either verifies against installed content or no longer claims to.
-- [ ] One copy-pasteable verification command exists (script or documented `shasum`) and is referenced
+- [x] `skills-lock.json` either verifies against installed content or no longer claims to.
+- [x] One copy-pasteable verification command exists (script or documented `shasum`) and is referenced
       from `docs/runbooks/agent-skills.md`.
-- [ ] Coverage matches reality: every tracked skill file is accounted for, or the omission is
+- [x] Coverage matches reality: every tracked skill file is accounted for, or the omission is
       documented as intentional (repo-owned skills need no pin).
-- [ ] `README.md` / `AGENTS.md` wording matches whichever option is chosen.
+- [x] `README.md` / `AGENTS.md` wording matches whichever option is chosen.
+
+## Fix (2026-11-28)
+
+Option A: the pin is real. `skills-lock.json` (v2) records the sha256 of each installed `SKILL.md`
+(all four skills, repo-owned ones included — `source: "repo"`), with upstream provenance kept for
+`grill-me` (`source` / `sourceType` / `skillPath`). `scripts/skills-verify.js` — a zero-dependency
+Node script — hashes every entry, checks the frontmatter `name` against the skill key, and exits
+non-zero on any drift; it is in the `AGENTS.md` command list and the runbook. Verified: all four ok
+(exit 0), and a tampered hash fails loudly (exit 1). `grill-me/agents/openai.yaml` remains an
+intentional, documented omission — upstream bundle metadata, not hashed or verified.
 
 ## Related
 
