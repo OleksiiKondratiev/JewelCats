@@ -9,8 +9,10 @@
    plus / T shape), the longest run wins — a run of length >= 5 awards a
    bomb, length === 4 awards a line. Ties fall back to the first run in
    scan order (the horizontal one, since findMatches scans rows first).
-   Loaded in the browser via <script src="engine.js"> which
-   attaches to window.JewelEngine; also usable from Node tests.
+   Loaded in the browser via <script src="engine.js"> (before game.js) which
+   attaches to window.JewelEngine — this is the SINGLE source of truth for
+   every match-3 rule; game.js binds to it instead of re-implementing any
+   of it (BUG-008). Also usable from Node tests.
    ========================================================= */
 
 (function (root) {
@@ -165,7 +167,10 @@
   // Returns the set of cells to actually clear: every matched cell EXCEPT
   // the birth cell of each newly-created special. This keeps a just-made
   // special gem on the board instead of popping it in the same cascade.
-  function popSet(matched, specials) {
+  // The optional `extra` set adds blast cells (from pre-existing specials)
+  // to the clear set — with the same keep rule — so the shipped game and the
+  // Node tests share one implementation.
+  function popSet(matched, specials, extra) {
     const keep = new Set();
     for (const sp of specials || []) {
       // Only a run that actually spawns a special gem (len>=4 -> line, len>=5 ->
@@ -175,6 +180,7 @@
     }
     const out = new Set();
     for (const k of matched) if (!keep.has(k)) out.add(k);
+    if (extra) for (const k of extra) if (!keep.has(k)) out.add(k);
     return out;
   }
 

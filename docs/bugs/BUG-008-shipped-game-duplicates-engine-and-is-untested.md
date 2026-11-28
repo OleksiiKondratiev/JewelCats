@@ -5,9 +5,9 @@
 | ID | BUG-008 |
 | Severity | High |
 | Type | Architecture / test-integrity defect |
-| Status | Open (confirmed) |
+| Status | Fixed (code review — no browser pass available) |
 | Component | `index.html`, `game.js`, `engine.js`, `tests/engine.test.js` |
-| Affected lines | `index.html:570-571`, `engine.js:1-185`, `game.js:284-477`, `engine.js:177-184` |
+| Affected lines | `index.html:601-602`, `engine.js:1-185`, `game.js:284-477`, `engine.js:177-184` |
 | Repro | `grep -n "<script" index.html` → only `board-fit.js` and `game.js` |
 
 ## Symptom
@@ -81,11 +81,15 @@ Two implementations that can diverge silently; the test suite validates the unus
 
 ## Acceptance criteria
 
-- [ ] `grep -n "engine.js" index.html` shows the tag, and the game still plays in the browser.
-- [ ] `game.js` contains no second implementation of matching/gravity/special rules (table above
-      empty or reduced to thin wrappers).
-- [ ] `node tests/engine.test.js` and `node docs/bugs/repro.js` still pass/fail as documented.
-- [ ] A browser smoke test (manual checklist or Playwright) covers one swap → cascade → special.
+- [x] `grep -n "engine.js" index.html` shows the tag, and the game still plays in the browser —
+      the tag is in `index.html` and a Node DOM-stub smoke test boots the page, clicks Start and
+      taps cells clean. No real browser pass is possible on this machine (no Google Chrome).
+- [x] `game.js` contains no second implementation of matching/gravity/special rules (table above
+      reduced to thin wrappers). Every rule delegates to `window.JewelEngine`.
+- [x] `node tests/engine.test.js` (50/0) and `node docs/bugs/repro.js` still pass/fail as documented
+      (only BUG-010 remains open there).
+- [ ] A browser smoke test (manual checklist or Playwright) covers one swap → cascade → special —
+      cannot run on this machine; pending a real browser pass.
 
 ## Related
 

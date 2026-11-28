@@ -1,5 +1,8 @@
 /* =========================================================
    💎 Jewel Blast — a colorful match-3 game
+   DOM shell: rendering, HUD, input, timers. All match-3 rules
+   live in engine.js (single source of truth, unit-tested) —
+   see BUG-008. Never re-implement a rule here.
    ========================================================= */
 
 (() => {
@@ -51,9 +54,10 @@
   // 'v' = clears its column) and follows the gem, not the triggering run — BUG-002.
   let gemSeq = 0;
 
-  // ---- Helpers ----
-  const key = (r, c) => `${r}-${c}`;
+  // ---- Engine binding (single source of truth for the rules) ----
+  const E = window.JewelEngine;
 
+  // ---- Helpers ----
   function makeGem(type, special = null, dir = null) {
     return { type, special, dir, id: gemSeq++ };
   }
@@ -61,6 +65,15 @@
   function randomGem() {
     return makeGem(Math.floor(Math.random() * GEM_TYPES));
   }
+
+  // ---- Engine-backed wrappers (single source of truth: engine.js) ----
+  const createsMatchAt = (r, c, type) => E.createsMatchAt(grid, r, c, type);
+  const swap = (r1, c1, r2, c2) => E.swap(grid, r1, c1, r2, c2);
+  const findMatches = () => E.findMatches(grid, SIZE);
+  const hasPossibleMove = () => E.hasPossibleMove(grid, SIZE);
+  const collectSpecialClears = (matched) => E.collectSpecialClears(matched, grid, SIZE);
+  const resolveSpecials = E.resolveSpecials;
+  const inBounds = (r, c) => E.inBounds(r, c, SIZE);
 
   // Build a board with no initial matches
   function buildBoard() {
@@ -101,13 +114,6 @@
       }
       // grid.push(row) moved above the inner loop
     }
-  }
-
-  function createsMatchAt(r, c, type) {
-    // check left two
-    if (c >= 2 && grid[r][c - 1]?.type === type && grid[r][c - 2]?.type === type) return true;
-    if (r >= 2 && grid[r - 1]?.[c]?.type === type && grid[r - 2]?.[c]?.type === type) return true;
-    return false;
   }
 
   // ---- Rendering ----
@@ -358,63 +364,6 @@
     resolveBoard(0);
   }
 
-  function swap(r1, c1, r2, c2) {
-    const tmp = grid[r1][c1];
-    grid[r1][c1] = grid[r2][c2];
-    grid[r2][c2] = tmp;
-  }
-
-  // ---- Match detection ----
-  // Returns a Set of "r-c" keys that are part of a match, plus metadata for specials.
-  function findMatches() {
-    const matched = new Set();
-    const specials = []; // {r, c, type, special}
-
-    // horizontal
-    for (let r = 0; r < SIZE; r++) {
-      let runStart = 0;
-      for (let c = 1; c <= SIZE; c++) {
-        const same = c < SIZE && grid[r][c] && grid[r][c - 1] && grid[r][c].type === grid[r][c - 1].type;
-        if (!same) {
-          const len = c - runStart;
-          if (len >= 3 && grid[r][runStart]) {
-            addRun(matched, r, r, runStart, c - 1);
-            // special detection
-            const sr = r, sc = runStart + Math.floor(len / 2);
-            specials.push({ r: sr, c: sc, type: grid[r][sc]?.type, len, dir: 'h' });
-          }
-          runStart = c;
-        }
-      }
-    }
-
-    // vertical
-    for (let c = 0; c < SIZE; c++) {
-      let runStart = 0;
-      for (let r = 1; r <= SIZE; r++) {
-        const same = r < SIZE && grid[r][c] && grid[r - 1][c] && grid[r][c].type === grid[r - 1][c].type;
-        if (!same) {
-          const len = r - runStart;
-          if (len >= 3 && grid[runStart][c]) {
-            addRun(matched, runStart, r - 1, c, c);
-            const sr = runStart + Math.floor(len / 2), sc = c;
-            specials.push({ r: sr, c: sc, type: grid[sr][sc]?.type, len, dir: 'v' });
-          }
-          runStart = r;
-        }
-      }
-    }
-
-    return { matched, specials };
-  }
-
-  // Add every cell in the rectangle [rStart..rEnd] x [cStart..cEnd].
-  function addRun(set, rStart, rEnd, cStart, cEnd) {
-    for (let r = rStart; r <= rEnd; r++) {
-      for (let c = cStart; c <= cEnd; c++) set.add(key(r, c));
-    }
-  }
-
   // ---- Resolve cascades ----
   function resolveBoard(chain) {
     if (state !== 'playing') return;   // paused / over — never mutate the board
@@ -450,8 +399,8 @@
 
     // Resolve overlapping runs sharing a birth cell (plus / T): the longest
     // run wins deterministically (bomb for len>=5, else line); ties fall back
-    // to the first run in scan order (the horizontal one). Mirror of
-    // engine.js resolveSpecials (BUG-008).
+    // to the first run in scan order (the horizontal one). Engine-backed
+    // via resolveSpecials.
     const placed = resolveSpecials(specials);
 
     // Place new specials AFTER the blast pass so they stay inert in this step.
@@ -467,13 +416,12 @@
     // Show floating score
     showPopup(`+${gained}${chain > 0 ? `  x${chain + 1}` : ''}`);
 
-    // Build the full set of cells to clear, but keep the birth cell of any newly
+    // Full clear set: matched + blast cells, keeping the birth cell of any newly
     // created special alive so it survives its own match. Only runs of length >= 4
     // actually spawn a special (line/bomb); a plain 3-match (including the two
-    // arms of an L-shape) must clear completely, so len-3 birth cells are NOT kept.
-    const keep = new Set(placed.filter((sp) => sp.len >= 4).map((sp) => key(sp.r, sp.c)));
-    const clearAll = new Set([...matched, ...extraClear]);
-    for (const k of keep) clearAll.delete(k);
+    // arms of an L-shape) must clear completely — len-3 birth cells are NOT kept.
+    // Engine-backed via popSet.
+    const clearAll = E.popSet(matched, placed, extraClear);
 
     // Animate pop on the cells that will actually be cleared.
     clearAll.forEach((k) => {
@@ -504,96 +452,16 @@
     }, 240);
   }
 
-  // Mirror of engine.js resolveSpecials() (BUG-008: this file still carries its
-  // own copy of the engine). Two runs sharing a birth cell: the longest run
-  // wins deterministically (bomb for len>=5, else line); ties fall back to the
-  // first run in scan order (the horizontal one).
-  function resolveSpecials(specials) {
-    const rank = (sp) => (sp.len >= 5 ? 2 : sp.len === 4 ? 1 : 0);
-    const best = new Map();
-    for (const sp of specials) {
-      const k = key(sp.r, sp.c);
-      const prev = best.get(k);
-      if (!prev || rank(sp) > rank(prev)) best.set(k, sp);
-    }
-    return Array.from(best.values());
-  }
-
-  // Mirror of engine.js collectSpecialClears() (BUG-008: this file still carries
-  // its own copy of the engine). A special gem detonates when it is part of a
-  // match, so iterate the matched cells, not the run metadata from findMatches().
-  function collectSpecialClears(matched) {
-    const extra = new Set();
-    for (const k of matched) {
-      const [r, c] = k.split('-').map(Number);
-      const gem = grid[r]?.[c];
-      if (!gem || !gem.special) continue;
-      if (gem.special === 'bomb') {
-        for (let dr = -1; dr <= 1; dr++) {
-          for (let dc = -1; dc <= 1; dc++) {
-            const nr = r + dr, nc = c + dc;
-            if (inBounds(nr, nc)) extra.add(key(nr, nc));
-          }
-        }
-      } else if (gem.special === 'line') {
-        const dirs = gem.dir === 'h' ? ['h'] : gem.dir === 'v' ? ['v'] : ['h', 'v'];
-        for (const d of dirs) {
-          if (d === 'h') {
-            for (let c2 = 0; c2 < SIZE; c2++) extra.add(key(r, c2));
-          } else {
-            for (let r2 = 0; r2 < SIZE; r2++) extra.add(key(r2, c));
-          }
-        }
-      }
-    }
-    return extra;
-  }
-
   // ---- Gravity ----
+  // Engine-backed compaction + refill, then re-render (fall animation on new gems).
   function applyGravity() {
-    for (let c = 0; c < SIZE; c++) {
-      // compact downward
-      let writeRow = SIZE - 1;
-      for (let r = SIZE - 1; r >= 0; r--) {
-        if (grid[r][c]) {
-          if (writeRow !== r) {
-            grid[writeRow][c] = grid[r][c];
-            grid[r][c] = null;
-          }
-          writeRow--;
-        }
-      }
-      // fill top with new gems
-      for (let r = writeRow; r >= 0; r--) {
-        grid[r][c] = randomGem();
-      }
-    }
+    E.applyGravity(grid, SIZE, randomGem);
     // Re-render whole board with fall animation on new gems
     renderBoard();
   }
 
   // ---- Possible move detection ----
-  function hasPossibleMove() {
-    for (let r = 0; r < SIZE; r++) {
-      for (let c = 0; c < SIZE; c++) {
-        // try swap right
-        if (c + 1 < SIZE) {
-          swap(r, c, r, c + 1);
-          const ok = findMatches().matched.size > 0;
-          swap(r, c, r, c + 1);
-          if (ok) return true;
-        }
-        // try swap down
-        if (r + 1 < SIZE) {
-          swap(r, c, r + 1, c);
-          const ok = findMatches().matched.size > 0;
-          swap(r, c, r + 1, c);
-          if (ok) return true;
-        }
-      }
-    }
-    return false;
-  }
+  // (Engine-backed via the hasPossibleMove wrapper declared near the top.)
 
   function shuffleBoard() {
     if (state !== 'playing') return;   // never shuffle once the run is over
@@ -644,9 +512,7 @@
     setTimeout(() => p.remove(), 700);
   }
 
-  function inBounds(r, c) {
-    return r >= 0 && r < SIZE && c >= 0 && c < SIZE;
-  }
+  // (Engine-backed via the inBounds wrapper declared near the top.)
   function isAdjacent(r1, c1, r2, c2) {
     return Math.abs(r1 - r2) + Math.abs(c1 - c2) === 1;
   }

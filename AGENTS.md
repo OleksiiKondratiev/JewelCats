@@ -19,8 +19,8 @@ unless the user explicitly asks.
 
 | Path | Role |
 |---|---|
-| `index.html` | markup, styles, boot; loads `board-fit.js` then `game.js` (never `engine.js` — see BUG-008) |
-| `game.js` | runtime: input, cascades, specials, HUD, timer. DOM-bound and untested |
+| `index.html` | markup, styles, boot; loads `engine.js`, then `board-fit.js`, then `game.js` (BUG-008) |
+| `game.js` | runtime: input, cascades, specials, HUD, timer. DOM-bound; all rules delegate to `engine.js` via `window.JewelEngine` — never re-implement a rule here (BUG-008) |
 | `engine.js` | DOM-free rules — the only testable layer. IIFE + strict mode, exposes `window.JewelEngine` and a feature-detected `module.exports` |
 | `board-fit.js` | responsive board sizing |
 | `tests/engine.test.js` | zero-dependency Node suite; helpers `assert`, `eq`, `gridFromRows`, `makeGrid` |
