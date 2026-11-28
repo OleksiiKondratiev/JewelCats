@@ -40,7 +40,11 @@
   let moves = 0;
   let timeLeft = 0;
   let timerId = null;
-  let playing = false;
+  // Explicit game state machine: 'idle' (boot) -> 'playing' -> 'paused' -> 'over'
+  let state = 'idle';
+  // Monotonic run token: every scheduled async step captures it and no-ops
+  // once it changes (pause / endGame / new game). BUG-006.
+  let runId = 0;
 
   // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb', dir: null | 'h' | 'v', id }
   // `dir` records the orientation a line gem was created with ('h' = clears its row,
@@ -158,12 +162,13 @@
 
   // ---- Game flow ----
   function startGame() {
+    runId++;                   // cancel any in-flight cascade from a previous run
     score = 0;
     moves = START_MOVES;
     timeLeft = START_TIME;
     selected = null;
     busy = false;
-    playing = true;
+    state = 'playing';
     gemSeq = 0;
     buildBoard();
     renderBoard();
@@ -172,10 +177,26 @@
     startTimer();
   }
 
+  // Pause the run: freeze the board, stop the clock, cancel the pending cascade.
+  // The board and the score are preserved — resumeGame() clears the freeze.
+  function pauseGame() {
+    if (state !== 'playing') return;
+    state = 'paused';
+    runId++;                   // every pending callback from this run becomes a no-op
+    clearInterval(timerId);
+    busy = false;
+    deselect();
+    overlay.classList.remove('hidden');
+    ovTitle.textContent = 'Paused ⏸';
+    ovText.textContent = 'Take a break — your progress is safe. 🐾';
+    ovFinal.classList.add('hidden');
+    startBtn.textContent = '▶ Resume 🐾 🐾';
+  }
+
   function startTimer() {
     clearInterval(timerId);
     timerId = setInterval(() => {
-      if (!playing) return;
+      if (state !== 'playing') return;
       timeLeft--;
       timerEl.textContent = timeLeft;
       if (timeLeft <= 0) endGame('⌛ Time\'s up!');
@@ -189,9 +210,12 @@
   }
 
   function endGame(title) {
-    playing = false;
-    busy = true;
+    if (state === 'over') return;   // idempotent: a second call cannot overwrite the title
+    state = 'over';
+    runId++;                        // cancel every pending callback of this run
     clearInterval(timerId);
+    busy = true;
+    deselect();
     ovTitle.textContent = title;
     ovText.textContent = 'Great game! Ready for another round? 🐾';
     ovFinal.textContent = score;
@@ -203,7 +227,7 @@
   // ---- Input ----
   boardEl.addEventListener('click', (e) => {
     const cell = e.target.closest('.cell');
-    if (!cell || busy || !playing) return;
+    if (!cell || busy || state !== 'playing') return;
     const r = +cell.dataset.r;
     const c = +cell.dataset.c;
     onCellTap(r, c);
@@ -212,13 +236,13 @@
   // Swipe / drag support
   let dragStart = null;
   boardEl.addEventListener('pointerdown', (e) => {
-    if (busy || !playing) return;
+    if (busy || state !== 'playing') return;
     const cell = e.target.closest('.cell');
     if (!cell) return;
     dragStart = { r: +cell.dataset.r, c: +cell.dataset.c, x: e.clientX, y: e.clientY };
   });
   boardEl.addEventListener('pointerup', (e) => {
-    if (!dragStart || busy || !playing) return;
+    if (!dragStart || busy || state !== 'playing') return;
     const dx = e.clientX - dragStart.x;
     const dy = e.clientY - dragStart.y;
     if (Math.abs(dx) < 12 && Math.abs(dy) < 12) { dragStart = null; return; } // treat as tap
@@ -276,7 +300,9 @@
     const matches = findMatches();
     if (matches.matched.size === 0) {
       // Invalid move: swap back and don't spend a turn.
+      const myRun = runId;
       setTimeout(() => {
+        if (myRun !== runId) return;   // paused / overtaken — no-op
         swap(r1, c1, r2, c2);
         refreshGem(r1, c1);
         refreshGem(r2, c2);
@@ -350,14 +376,20 @@
 
   // ---- Resolve cascades ----
   function resolveBoard(chain) {
+    if (state !== 'playing') return;   // paused / over — never mutate the board
     const { matched, specials } = findMatches();
     if (matched.size === 0) {
       // no more matches
       busy = false;
+      const myRun = runId;
       if (moves <= 0) {
-        setTimeout(() => endGame('🚫 Out of moves!'), 300);
+        setTimeout(() => {
+          if (myRun !== runId) return;   // paused / over — never end the game
+          endGame('🚫 Out of moves!');
+        }, 300);
       } else if (!hasPossibleMove()) {
         setTimeout(() => {
+          if (myRun !== runId) return;   // paused / over — never shuffle
           shuffleBoard();
         }, 300);
       }
@@ -410,7 +442,9 @@
       if (gem) { gem.classList.add('pop'); }
     });
 
+    const myRun = runId;
     setTimeout(() => {
+      if (myRun !== runId) return;   // paused / over — never touch the board
       // remove gems (newly-created specials are kept alive by `keep`)
       for (const k of clearAll) {
         const [r, c] = k.split('-').map(Number);
@@ -422,7 +456,10 @@
       applyGravity();
 
       // resolve next cascade
-      setTimeout(() => resolveBoard(chain + 1), 300);
+      setTimeout(() => {
+        if (myRun !== runId) return;   // paused / over — never resolve again
+        resolveBoard(chain + 1);
+      }, 300);
     }, 240);
   }
 
@@ -518,6 +555,7 @@
   }
 
   function shuffleBoard() {
+    if (state !== 'playing') return;   // never shuffle once the run is over
     // Collect the current gem types, then reshuffle them into new positions.
     const types = [];
     for (let r = 0; r < SIZE; r++) {
@@ -572,15 +610,7 @@
   // ---- Wiring ----
   startBtn.addEventListener('click', startGame);
   restartBtn.addEventListener('click', () => {
-    if (playing) {
-      clearInterval(timerId);
-      overlay.classList.remove('hidden');
-      ovTitle.textContent = 'Paused ⏸';
-      ovText.textContent = 'Take a break — your progress is safe. 🐾';
-      ovFinal.classList.add('hidden');
-      startBtn.textContent = '▶ Resume 🐾 🐾';
-      playing = false;
-    }
+    pauseGame();
   });
 
   // Initial board preview behind the start overlay

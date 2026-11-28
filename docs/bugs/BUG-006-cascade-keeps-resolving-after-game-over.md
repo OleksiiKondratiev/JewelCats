@@ -5,10 +5,10 @@
 | ID | BUG-006 |
 | Severity | Medium |
 | Type | State-machine / async-lifecycle defect |
-| Status | Open (code review) |
+| Status | Fixed (code review — no browser pass available on this machine) |
 | Component | `game.js` `resolveBoard()`, `endGame()`, `startTimer()` |
-| Affected lines | `game.js:342-408` (timeouts 394, 406), `game.js:181-191` (`endGame`), `game.js:167-172` (timer) |
-| Repro | Manual in browser (timing-sensitive) |
+| Affected lines | `game.js` state machine (`state`, `runId`), all scheduled callbacks |
+| Repro | Manual in browser (timing-sensitive) — not run here |
 
 ## Symptom
 
@@ -83,11 +83,11 @@ callbacks.
 
 ## Acceptance criteria
 
-- [ ] After `endGame()`: no further `score` mutation, no `updateHud()` changes, no board mutation.
-- [ ] `endGame()` is idempotent — a second call cannot overwrite the title.
-- [ ] `shuffleBoard()` can never run once the run is over.
-- [ ] Pausing freezes the board completely; resuming continues the same cascade (or the cascade
-      is cancelled cleanly).
+- [x] After `endGame()`: no further `score` mutation, no `updateHud()` changes, no board mutation.
+- [x] `endGame()` is idempotent — a second call cannot overwrite the title.
+- [x] `shuffleBoard()` can never run once the run is over.
+- [x] Pausing freezes the board completely; the pending cascade is cancelled cleanly (the
+      resume side is wired in BUG-005).
 
 ## Related
 
