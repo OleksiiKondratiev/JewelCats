@@ -211,6 +211,60 @@ console.log('BUG-002 — vertical-created blaster clears its column even when th
   assert(!rowCleared, 'a vertical blaster does NOT clear its row');
 }
 
+console.log('BUG-003 — a fresh run of 4 blasts nothing and clears its 4 cells minus the birth cell');
+{
+  // Full board must be match-free: fill with a diagonal pattern (no two adjacent
+  // cells share a type), then carve a single run of 4 (row 3, cols 1..4).
+  const g = E.makeGrid(8, (r, c) => E.gem((r + c) % 6));
+  for (let c = 1; c <= 4; c++) g[3][c] = E.gem(1);
+  const { matched, specials } = E.findMatches(g, 8);
+  assert(matched.size === 4, 'the single run of 4 is detected end to end');
+  assert(specials.length === 1, 'one special is recorded for the run of 4');
+  // Blast pass runs BEFORE placement: the fresh run must not blast anything.
+  const extra = E.collectSpecialClears(matched, g, 8);
+  assert(extra.size === 0, 'a freshly created special does NOT blast its own row');
+  // Place the new special (writes into the birth cell).
+  for (const sp of specials) {
+    if (sp.len >= 5) g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'bomb', dir: null };
+    else if (sp.len === 4) g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'line', dir: sp.dir };
+  }
+  const keep = new Set(specials.filter((sp) => sp.len >= 4).map((sp) => E.key(sp.r, sp.c)));
+  const clearAll = new Set([...matched, ...extra]);
+  for (const k of keep) clearAll.delete(k);
+  assert(clearAll.size === 3, 'a run of 4 clears exactly 3 cells (4 minus the birth cell)');
+  assert(g[3][3].special === 'line', 'the birth cell survives as the new line gem');
+}
+
+console.log('BUG-003 — a fresh run of 5 blasts nothing and clears its 5 cells minus the birth cell');
+{
+  const g = E.makeGrid(8, (r, c) => E.gem((r + c) % 6));
+  for (let c = 1; c <= 5; c++) g[3][c] = E.gem(1); // single run of 5 (row 3, cols 1..5)
+  const { matched, specials } = E.findMatches(g, 8);
+  assert(matched.size === 5, 'the single run of 5 is detected end to end');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  assert(extra.size === 0, 'a freshly created special does NOT blast the 3x3 it would carve');
+  for (const sp of specials) {
+    if (sp.len >= 5) g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'bomb', dir: null };
+    else if (sp.len === 4) g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'line', dir: sp.dir };
+  }
+  const keep = new Set(specials.filter((sp) => sp.len >= 4).map((sp) => E.key(sp.r, sp.c)));
+  const clearAll = new Set([...matched, ...extra]);
+  for (const k of keep) clearAll.delete(k);
+  assert(clearAll.size === 4, 'a run of 5 clears exactly 4 cells (5 minus the birth cell)');
+  assert(g[3][3].special === 'bomb', 'the birth cell survives as the new bomb gem');
+}
+
+console.log('BUG-003 — a pre-existing bomb in a matched run fires (blasts before placement)');
+{
+  const g = E.makeGrid(8, (r, c) => E.gem((r + c) % 6));
+  for (let c = 1; c <= 4; c++) g[3][c] = E.gem(1);
+  g[3][3] = E.gem(1, 'bomb'); // pre-existing bomb at the birth cell (run of 4)
+  const { matched, specials } = E.findMatches(g, 8);
+  const extra = E.collectSpecialClears(matched, g, 8);
+  assert(extra.has(E.key(2, 3)) && extra.has(E.key(4, 3)), 'the pre-existing bomb blasts its 3x3 block');
+  assert(extra.size >= 9, 'the pre-existing bomb clears at least its 3x3 block');
+}
+
 console.log('collectSpecialClears — bomb clears a 3x3 area');
 {
   const g = E.makeGrid(8, () => E.gem((Math.random() * 6) | 0));

@@ -370,8 +370,13 @@
     score += gained;
     updateHud();
 
-    // Place specials before clearing. A created line blaster records its own
-    // orientation so the blast pass below can follow the gem, not the run.
+    // Trigger specials' area effects from the PRE-EXISTING specials first —
+    // a special created in this step must not detonate in the same step. This
+    // reads the board before the placement below mutates it.
+    const extraClear = collectSpecialClears(matched);
+
+    // Place new specials AFTER the blast pass so they stay inert in this step.
+    // A created line blaster records its own orientation for later blasts.
     for (const sp of specials) {
       if (sp.len >= 5) {
         grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
@@ -382,9 +387,6 @@
 
     // Show floating score
     showPopup(`+${gained}${chain > 0 ? `  x${chain + 1}` : ''}`);
-
-    // Trigger specials' area effects: every matched cell holding a special detonates.
-    const extraClear = collectSpecialClears(matched);
 
     // Build the full set of cells to clear, but keep the birth cell of any newly
     // created special alive so it survives its own match. Only runs of length >= 4

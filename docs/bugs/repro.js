@@ -28,12 +28,14 @@ function check(bugId, label, cond, detail) {
 }
 
 // Mirror of game.js resolveBoard() (special placement + clear set).
+// The blast pass reads the board BEFORE the placement mutates it, so a
+// special created in this step cannot detonate in the same step.
 function simulateResolve(grid, specials, matched) {
+  const extra = E.collectSpecialClears(matched, grid, 8);
   for (const sp of specials) {
     if (sp.len >= 5) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
     else if (sp.len === 4) grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
   }
-  const extra = E.collectSpecialClears(matched, grid, 8);
   const clearAll = new Set([...matched, ...extra]);
   for (const sp of specials) if (sp.len >= 4) clearAll.delete(E.key(sp.r, sp.c));
   return { extra, clearAll };

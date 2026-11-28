@@ -5,10 +5,10 @@
 | ID | BUG-003 |
 | Severity | High |
 | Type | Gameplay defect |
-| Status | Open (reproduced) |
-| Component | `game.js` `resolveBoard()` |
-| Affected lines | `game.js:363-370` (placement), `game.js:376` (blast collection) |
-| Repro | `node docs/bugs/repro.js` → `FAIL [BUG-003]` |
+| Status | Fixed (repro PASS) |
+| Component | `game.js` `resolveBoard()` (blast pass + placement ordering) |
+| Affected lines | `game.js` `resolveBoard()` (blast pass + placement ordering) |
+| Repro | `node docs/bugs/repro.js` → `PASS [BUG-003]` |
 
 ## Symptom
 
@@ -77,11 +77,11 @@ unnecessary and can be simplified to "matched cells minus birth cells".
 
 ## Acceptance criteria
 
-- [ ] `docs/bugs/repro.js` reports `PASS [BUG-003]` (`extraClear` empty for a fresh run of 4).
-- [ ] Unit test: a run of 4 clears exactly its 4 cells minus the birth cell (3 cells) and leaves
+- [x] `docs/bugs/repro.js` reports `PASS [BUG-003]` (`extraClear` empty for a fresh run of 4).
+- [x] Unit test: a run of 4 clears exactly its 4 cells minus the birth cell (3 cells) and leaves
       one `line` gem on the board, with no other cells cleared.
-- [ ] Unit test: a run of 5 clears its 5 cells minus the birth cell and leaves a `bomb`.
-- [ ] Unit test: a pre-existing `bomb` that is part of a match fires in that step (guards
+- [x] Unit test: a run of 5 clears its 5 cells minus the birth cell and leaves a `bomb`.
+- [x] Unit test: a pre-existing `bomb` that is part of a match fires in that step (guards
       against over-deferring — depends on BUG-001).
 
 ## Related
