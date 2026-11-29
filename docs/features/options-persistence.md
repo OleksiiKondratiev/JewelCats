@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-10 |
 | Item | #3 — timer toggle reset after new game; options persist until the app is reopened |
-| Status | Open |
+| Status | Done (d0468a3) |
 | Component | `game.js` (`startGame`, toggle handlers, `updateHud`, boot) |
 | Affected lines | `game.js` (`startGame` resets, toggle wiring, boot) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) |
