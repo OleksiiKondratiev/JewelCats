@@ -283,7 +283,7 @@ async function main() {
       if (!m) return null;
       grid[+cell.dataset.r][+cell.dataset.c] = { type: +m[1] };
     }
-    const prefer = ['rainbow', 'diagonal', 'cross'];
+    const prefer = ['diagonal', 'rainbow', 'cross'];
     let best = null;
     for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
       for (const [dr, dc] of [[0, 1], [1, 0]]) {
@@ -321,6 +321,22 @@ async function main() {
     const seen = (found.specials || []).some((s) => s.includes(pick.spawn));
     check(`FEAT-03 special rendered (${pick.spawn})`, seen, (found.specials || []).join(' | ') || 'none visible');
     check('board intact after special spawn', found.cells === 64 && found.gems > 0, `cells=${found.cells} gems=${found.gems}`);
+
+    // BUG-018: the diagonal slope bar must match the engine blast path.
+    // d+ (slope +1, NW→SE) renders "\" (rotate(-45deg), sin<0); d- (NE→SW) renders "/" (rotate(45deg), sin>0).
+    if (pick.spawn === 'diagonal') {
+      const slope = await evaluate(`(() => {
+        const gem = document.querySelector('.diagonal-special');
+        if (!gem) return null;
+        const slopeClass = gem.classList.contains('d-plus') ? 'd+' : gem.classList.contains('d-minus') ? 'd-' : null;
+        const t = getComputedStyle(gem, '::before').transform;
+        const m = t.match(/matrix\\(([^)]+)\\)/);
+        const sin = m ? +m[1].split(',')[1] : null;
+        return { slopeClass, sin };
+      })()`);
+      const slopeOk = !!(slope && slope.slopeClass && (slope.slopeClass === 'd+' ? slope.sin < 0 : slope.sin > 0));
+      check('diagonal slope bar matches engine slope (BUG-018)', slopeOk, slope ? `${slope.slopeClass} sin=${slope.sin?.toFixed(3) ?? slope.sin}` : 'no diagonal gem');
+    }
   } else {
     check('FEAT-03 special rendered (cross/diagonal/rainbow)', false, 'no candidate swap found on the current board');
   }
