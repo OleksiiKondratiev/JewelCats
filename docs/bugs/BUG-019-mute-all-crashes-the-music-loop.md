@@ -5,7 +5,7 @@
 | ID | BUG-019 |
 | Severity | Medium |
 | Type | UX / runtime bug |
-| Status | Open |
+| Status | Fixed (7c571da) |
 | Component | `game.js` (`music` module) |
 | Affected lines | `game.js:315-318` (`setMuted`) |
 | Repro | manual — toggle Mute all in the Options menu; surfaced by the browser pass ('no console exceptions') |

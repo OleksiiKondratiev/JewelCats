@@ -44,6 +44,8 @@ the source of truth for the full write-up; the issue carries the same content pl
 | [BUG-016](BUG-016-menu-close-overlap.md) | Reset high-score button and sticky Close button overlap in the Options panel | Medium | UX | Fixed (01b9441) | manual + browser pass | [#29](https://github.com/OleksiiKondratiev/JewelCats/issues/29) |
 | [BUG-017](BUG-017-remove-option-note.md) | Remove the "High score persists…" option note | Low | UX | Fixed (714324c) | manual | [#30](https://github.com/OleksiiKondratiev/JewelCats/issues/30) |
 | [BUG-018](BUG-018-diagonal-symbol-flip.md) | Diagonal symbol slopes flipped — `.d-plus` says "/" but blasts "\"" | Medium | UX | Fixed (48fe7b6) | manual + browser pass | [#31](https://github.com/OleksiiKondratiev/JewelCats/issues/31) |
+| [BUG-019](BUG-019-mute-all-crashes-the-music-loop.md) | Mute all crashes the music loop — `pause` is not defined in the music module | Medium | UX | Fixed (7c571da) | manual + browser pass | [#36](https://github.com/OleksiiKondratiev/JewelCats/issues/36) |
+
 
 ## Suggested fix order
 
