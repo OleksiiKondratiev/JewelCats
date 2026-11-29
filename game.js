@@ -121,9 +121,10 @@
     try { localStorage.setItem(HIGH_SCORE_KEY, String(highScore)); } catch (e) { /* no persistence */ }
   }
 
-  // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb', dir: null | 'h' | 'v', id }
-  // `dir` records the orientation a line gem was created with ('h' = clears its row,
-  // 'v' = clears its column) and follows the gem, not the triggering run — BUG-002.
+  // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb' | 'cross' | 'diagonal' | 'rainbow', dir: null | 'h' | 'v' | 'd+' | 'd-', id }
+  // `dir` records the orientation the gem was created with: 'h' = clears its row,
+  // 'v' = clears its column (BUG-002); 'd+' = slope +1 diagonal, 'd-' = slope -1
+  // diagonal (FEAT-03). 'cross' and 'rainbow' carry dir: null.
   let gemSeq = 0;
 
   // ---- Engine binding (single source of truth for the rules) ----
@@ -392,6 +393,16 @@
       // Horizontal vs vertical orientation is visible to the player — the same ring,
       // a different orientation bar inside it (see index.html).
       el.classList.add(gem.dir === 'v' ? 'line-v' : 'line-h');
+    } else if (gem.special === 'cross') {
+      // Cross — intersection blast, visible as a second ring (see index.html).
+      el.classList.add('cross-special');
+    } else if (gem.special === 'diagonal') {
+      // Diagonal — a slope bar inside the ring shows the slope (d+ NW→SE / d− NE→SW).
+      el.classList.add('diagonal-special');
+      el.classList.add(gem.dir === 'd-' ? 'd-minus' : 'd-plus');
+    } else if (gem.special === 'rainbow') {
+      // Rainbow — a rainbow-gradient ring (see index.html).
+      el.classList.add('rainbow-special');
     }
 
     const img = document.createElement('img');
@@ -798,6 +809,12 @@
         grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
       } else if (sp.spawn === 'line') {
         grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
+      } else if (sp.spawn === 'cross') {
+        grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'cross', dir: null };
+      } else if (sp.spawn === 'diagonal') {
+        grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'diagonal', dir: sp.dir };
+      } else if (sp.spawn === 'rainbow') {
+        grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'rainbow', dir: null };
       }
       // FEAT-01: birth flash on the newly-placed special's cell — bright ring +
       // scale pulse, removed by the re-render that follows the pop pass.

@@ -354,6 +354,65 @@
       transform: translateX(-50%);
     }
 
+    /* Cross special (FEAT-03) — a violet intersection ring, no orientation bar */
+    .cross-special::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 4px solid #c46bff;
+      box-shadow: 0 0 15px #c46bff, inset 0 0 5px #c46bff;
+      animation: pulse 0.8s infinite alternate;
+    }
+
+    /* Diagonal special (FEAT-03) — a teal ring with a slope bar inside:
+       .d-plus = NW→SE (slope +1), .d-minus = NE→SW (slope -1). */
+    .diagonal-special::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 4px solid #22d3ee;
+      box-shadow: 0 0 15px #22d3ee, inset 0 0 5px #22d3ee;
+      animation: pulse 0.8s infinite alternate;
+    }
+
+    .d-plus::before,
+    .d-minus::before {
+      content: "";
+      position: absolute;
+      background: #22d3ee;
+      box-shadow: 0 0 8px #22d3ee;
+      z-index: 1;
+      pointer-events: none;
+      left: 50%;
+      top: 12%;
+      width: 4px;
+      height: 76%;
+      border-radius: 2px;
+      transform-origin: center;
+    }
+
+    .d-plus::before {
+      transform: translateX(-50%) rotate(45deg);
+    }
+
+    .d-minus::before {
+      transform: translateX(-50%) rotate(-45deg);
+    }
+
+    /* Rainbow special (FEAT-03) — a rainbow-gradient ring */
+    .rainbow-special::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 4px solid;
+      border-image: linear-gradient(135deg, #ff004c, #ff8a00, #fff200, #2aff00, #00e5ff, #7c00ff) 1;
+      box-shadow: 0 0 15px rgba(255, 130, 0, 0.9), inset 0 0 5px rgba(255, 130, 0, 0.9);
+      animation: pulse 0.8s infinite alternate;
+    }
+
     @keyframes pulse {
       from {
         transform: scale(0.9);

@@ -7,7 +7,7 @@
 | Status | Implemented (issue #23) |
 | Component | `engine.js` `findMatches`, `specialFor`, `createsMatchAt`, `makeFallbackBoard` |
 | Affected lines | `engine.js:52-60` (specialFor), `engine.js:65-181` (findMatches), `engine.js:1-37` (header), `engine.js:204-216` (createsMatchAt), `engine.js:390-414` (makeFallbackBoard) |
-| Validation | `node tests/engine.test.js` (132 assertions, green) + `node docs/bugs/repro.js` (BUG-001/002/003/007/010 PASS) |
+| Validation | `node tests/engine.test.js` (152 assertions, green) + `node docs/bugs/repro.js` (BUG-001/002/003/007/010 PASS) |
 
 > **Implementation note (2026-11-28):** shipped. The `findMatches` shape pass now runs
 > diagonals → T/L junctions → straight runs (see `engine.js:65-181`). Two supporting
@@ -111,8 +111,8 @@ and a T/L's intersection are claimed; a pure straight run including them is aban
   atomic claim, abandon-not-truncate), header comment, `createsMatchAt` (diagonal exclusion),
   `buildBoard` (empty-allowed fallback), `makeFallbackBoard` (deterministic first-fit),
   `resolveSpecials` (rank rule: bomb > rainbow > cross/diagonal > line, by spawn type)
-- `game.js` — nothing (the spawn types flow through the existing `placed` loop; placement for
-  `cross`/`diagonal`/`rainbow` lands in FEAT-03)
+- `game.js` — nothing in this feature (the spawn types flow through the existing `placed` loop;
+  placement for `cross`/`diagonal`/`rainbow` lands in FEAT-03, landed 2026-11-29)
 - `tests/engine.test.js` — new assertions (diagonal runs, T/L junctions, straight-run rainbows,
   BUG-007 contract, match-free fixtures)
 - `docs/bugs/repro.js` — BUG-007 check rewritten to the compound-shape contract
@@ -120,7 +120,7 @@ and a T/L's intersection are claimed; a pure straight run including them is aban
 
 ## Validation gate
 
-- `node tests/engine.test.js` — green, 132 assertions. Assertions now in place:
+- `node tests/engine.test.js` — green, 152 assertions. Assertions now in place:
   - Diagonal run of 4 spawns a `diagonal` special at the middle cell; cells cleared.
   - Diagonal run of 3 is not detected (invisible).
   - Diagonal run of ≥ 4 excludes its cells from straight detection (no line/bomb/rainbow from

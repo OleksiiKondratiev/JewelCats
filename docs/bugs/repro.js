@@ -37,6 +37,9 @@ function simulateResolve(grid, specials, matched) {
   for (const sp of placed) {
     if (sp.spawn === 'bomb') grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
     else if (sp.spawn === 'line') grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
+    else if (sp.spawn === 'cross') grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'cross', dir: null };
+    else if (sp.spawn === 'diagonal') grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'diagonal', dir: sp.dir };
+    else if (sp.spawn === 'rainbow') grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'rainbow', dir: null };
   }
   const clearAll = new Set([...matched, ...extra]);
   for (const sp of placed) clearAll.delete(E.key(sp.r, sp.c));

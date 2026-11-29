@@ -183,6 +183,111 @@ console.log('findMatches — straight run of 6 spawns a rainbow at the middle ce
   assert(sp.len === 6 && sp.r === 3 && sp.c === 3, 'the rainbow spawns at the run middle (len 6, middle cell (3,3))');
 }
 
+// ---------- New special blast geometry (FEAT-03) ----------
+console.log('collectSpecialClears — cross blasts full row AND full column through the birth cell');
+{
+  // Real T/L junction (H=5, V=4) with the cross gem pre-planted at the intersection.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  for (let c = 1; c <= 5; c++) g[3][c] = E.gem(4);
+  for (let r = 1; r <= 4; r++) g[r][3] = E.gem(4);
+  g[3][3] = E.gem(4, 'cross', null);
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.has('3-3'), 'the T/L junction is detected and includes the cross birth cell');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  let rowCleared = true, colCleared = true;
+  for (let i = 0; i < 8; i++) {
+    if (!extra.has('3-' + i)) rowCleared = false;
+    if (!extra.has(i + '-3')) colCleared = false;
+  }
+  assert(rowCleared && colCleared, 'cross clears its entire row and column');
+  eq(extra.size, 8 + 8 - 1, 'cross clears exactly 15 cells (row + column, birth counted once)');
+}
+
+console.log('collectSpecialClears — diagonal blasts the full NW→SE diagonal (d+), both directions');
+{
+  // Real diagonal run of 5 (slope +1) with the diagonal gem pre-planted at its middle.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  g[1][1] = E.gem(3); g[2][2] = E.gem(3); g[3][3] = E.gem(3, 'diagonal', 'd+');
+  g[4][4] = E.gem(3); g[5][5] = E.gem(3);
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.size === 5, 'the diagonal run is detected');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  assert(extra.size === 8, 'diagonal d+ clears the full r-c=0 line (8 cells)');
+  assert(extra.has('0-0') && extra.has('7-7') && extra.has('3-3'), 'd+ blast spans both directions');
+}
+
+console.log('collectSpecialClears — diagonal blasts the full NE→SW diagonal (d-), both directions');
+{
+  // Real diagonal run of 4 (slope -1) with the diagonal gem pre-planted at (3,2).
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  g[2][3] = E.gem(3); g[3][2] = E.gem(3, 'diagonal', 'd-');
+  g[4][1] = E.gem(3); g[5][0] = E.gem(3);
+  const { matched } = E.findMatches(g, 8);
+  assert(matched.size === 4, 'the diagonal run is detected');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  // Diagonal through (3,2): r + c = 5 -> (0,5),(1,4),(2,3),(3,2),(4,1),(5,0) = 6 cells
+  assert(extra.size === 6, 'diagonal d- clears the full r+c=5 line (6 cells)');
+  assert(extra.has('0-5') && extra.has('5-0') && extra.has('3-2'), 'd- blast spans both directions');
+}
+
+console.log('collectSpecialClears — a diagonal gem with no recorded slope falls back to d+ (defensive)');
+{
+  // No real findMatches path can produce an unrecorded-slope diagonal gem, so
+  // `matched` is hand-written: this is a pure geometry test of the fallback branch.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  g[3][3] = E.gem(3, 'diagonal'); // no dir recorded
+  const matched = new Set(['3-3']);
+  const extra = E.collectSpecialClears(matched, g, 8);
+  assert(extra.size === 8 && extra.has('0-0') && extra.has('7-7') && extra.has('3-3'),
+    'an unrecorded-slope diagonal falls back to the d+ (r-c=0) line');
+}
+
+console.log('collectSpecialClears — rainbow clears every cell of the birth cell’s type anywhere on the board');
+{
+  // A pre-existing rainbow of type 1. matched is hand-written (pure geometry test):
+  // the blast only depends on the matched cells actually containing the special.
+  const g = E.makeGrid(8, () => E.gem(2));
+  g[3][3] = E.gem(1, 'rainbow', null);
+  g[0][1] = E.gem(1); g[2][5] = E.gem(1); g[6][4] = E.gem(1);
+  const matched = new Set(['3-3']);
+  const extra = E.collectSpecialClears(matched, g, 8);
+  assert(extra.size === 4, 'rainbow clears exactly the 4 type-1 cells on the board');
+  assert(extra.has('3-3') && extra.has('0-1') && extra.has('2-5') && extra.has('6-4'),
+    'rainbow blast includes the birth cell and all same-type cells');
+  assert(!extra.has('0-0') && !extra.has('4-2'), 'type-2 cells are untouched by the rainbow');
+}
+
+console.log('popSet — the birth cell of a cross special is kept alive even inside its own blast');
+{
+  // Real T/L junction with the cross gem pre-planted (same fixture as the cross blast test).
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  for (let c = 1; c <= 5; c++) g[3][c] = E.gem(4);
+  for (let r = 1; r <= 4; r++) g[r][3] = E.gem(4);
+  g[3][3] = E.gem(4, 'cross', null);
+  const { matched, specials } = E.findMatches(g, 8);
+  assert(specials.length === 1 && specials[0].spawn === 'cross', 'one cross special is recorded');
+  const extra = E.collectSpecialClears(matched, g, 8);
+  const toPop = E.popSet(matched, specials, extra);
+  assert(!toPop.has('3-3'), 'the cross birth cell is kept alive');
+  assert(toPop.has('3-0') && toPop.has('7-3') && toPop.has('3-1'),
+    'blast edges and matched cells around the birth cell are still cleared');
+  eq(toPop.size, 14, '15 blast cells minus the kept birth cell = 14 (all 7 matched cells are within the blast)');
+}
+
+console.log('popSet — the birth cell of a rainbow special is kept alive even inside its own blast');
+{
+  const g = E.makeGrid(8, () => E.gem(2));
+  g[3][3] = E.gem(1, 'rainbow', null);
+  g[0][1] = E.gem(1); g[2][5] = E.gem(1);
+  const matched = new Set(['3-3']);
+  const extra = E.collectSpecialClears(matched, g, 8);
+  const toPop = E.popSet(matched, [{ r: 3, c: 3, spawn: 'rainbow' }], extra);
+  assert(!toPop.has('3-3'), 'the rainbow birth cell is kept alive');
+  assert(toPop.has('0-1') && toPop.has('2-5'), 'the other same-type cells are cleared');
+  eq(toPop.size, 2, 'only the other same-type cells are cleared (birth cell kept)');
+}
+
+
 // ---------- Move validation (mirrors attemptSwap logic) ----------
 console.log('move validation — invalid swap produces no match');
 {

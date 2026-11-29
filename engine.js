@@ -37,6 +37,11 @@
    Straight-run detection runs unchanged apart from claimed-cell exclusion:
    a straight run that includes a claimed cell is abandoned (not truncated).
    Loaded in the browser via <script src="engine.js"> (before game.js) which
+   Blast geometry (collectSpecialClears): `bomb` -> its 3x3 block; `line` -> along
+   the gem's own `dir` ('h' = whole row, 'v' = whole column); `cross` -> full row
+   AND full column through the birth cell; `diagonal` -> the full diagonal along
+   the gem's own `dir` slope ('d+' = slope +1, 'd-' = slope -1), both directions;
+   `rainbow` -> every cell containing a gem of the SAME TYPE as the birth cell.
    attaches to window.JewelEngine — this is the SINGLE source of truth for
    every match-3 rule; game.js binds to it instead of re-implementing any
    of it (BUG-008). Also usable from Node tests.
@@ -269,6 +274,11 @@
   // gem's own `dir` ('h' = whole row, 'v' = whole column). A line gem with no
   // recorded orientation clears row AND column — recording the orientation on the
   // gem is BUG-002.
+  // `cross` -> full row AND full column through the birth cell (dir: null).
+  // `diagonal` -> the full diagonal along the gem's own slope ('d+' = slope +1,
+  //   'd-' = slope -1), both directions, through the birth cell.
+  // `rainbow` -> every cell containing a gem of the SAME TYPE as the birth cell
+  //   anywhere on the board (dir: null).
   function collectSpecialClears(matched, grid, size) {
     const extra = new Set();
     if (!matched || !grid) return extra;
@@ -290,6 +300,36 @@
             for (let c2 = 0; c2 < size; c2++) extra.add(key(r, c2));
           } else {
             for (let r2 = 0; r2 < size; r2++) extra.add(key(r2, c));
+          }
+        }
+      } else if (gem.special === 'cross') {
+        for (let c2 = 0; c2 < size; c2++) extra.add(key(r, c2));
+        for (let r2 = 0; r2 < size; r2++) extra.add(key(r2, c));
+      } else if (gem.special === 'diagonal') {
+        if (gem.dir === 'd+') {
+          // slope +1 (NW -> SE): cells where r - c = r0 - c0
+          const k2 = r - c;
+          for (let r2 = Math.max(0, k2); r2 <= Math.min(size - 1, k2 + size - 1); r2++) {
+            extra.add(key(r2, r2 - k2));
+          }
+        } else if (gem.dir === 'd-') {
+          // slope -1 (NE -> SW): cells where r + c = r0 + c0
+          const k2 = r + c;
+          for (let r2 = Math.max(0, k2 - (size - 1)); r2 <= Math.min(size - 1, k2); r2++) {
+            extra.add(key(r2, k2 - r2));
+          }
+        } else {
+          // No recorded slope — treat it as a d+ diagonal (defensive fallback).
+          const k2 = r - c;
+          for (let r2 = Math.max(0, k2); r2 <= Math.min(size - 1, k2 + size - 1); r2++) {
+            extra.add(key(r2, r2 - k2));
+          }
+        }
+      } else if (gem.special === 'rainbow') {
+        const type = grid[r][c].type;
+        for (let r2 = 0; r2 < size; r2++) {
+          for (let c2 = 0; c2 < size; c2++) {
+            if (grid[r2]?.[c2]?.type === type) extra.add(key(r2, c2));
           }
         }
       }

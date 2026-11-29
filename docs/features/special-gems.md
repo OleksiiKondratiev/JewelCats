@@ -4,10 +4,10 @@
 |---|---|
 | ID | FEAT-03 |
 | Item | #3 — new special-gem mechanics |
-| Status | Planned |
+| Status | Implemented (2026-11-29) |
 | Component | `engine.js` `collectSpecialClears`, `resolveSpecials`, `specialFor`, `popSet`; `game.js` placement, rendering |
-| Affected lines | `engine.js:157-183` (collectSpecialClears), `engine.js:201-217` (resolveSpecials), `engine.js:31-35` (specialFor), `engine.js:185-199` (popSet) |
-| Validation | `node tests/engine.test.js` (new assertions) + `node docs/bugs/repro.js` (BUG-001/002/003/007/010 must stay PASS) |
+| Affected lines | `engine.js:277-328` (collectSpecialClears) |
+| Validation | `node tests/engine.test.js` (152 assertions, green) + `node docs/bugs/repro.js` (BUG-001/002/003/007/009/010 PASS) |
 
 Depends on FEAT-02 (the shapes and the len → special rule). The spawn types this doc owns are
 `cross`, `diagonal` and `rainbow`; `line` and `bomb` stay exactly as today.
@@ -127,22 +127,25 @@ class):
 
 ## Files touched
 
-- `engine.js` — `collectSpecialClears` (blast geometry), `specialFor` (already updated by
-  FEAT-02), `resolveSpecials` (rank rule)
-- `game.js` — `renderGem`, placement loop (game.js:378-384), and the `spawn`-type handling in
-  `renderGem`'s `special` dispatch
+- `engine.js` — `collectSpecialClears` (blast geometry for `cross` / `diagonal` / `rainbow`;
+  `diagonal` with no recorded `dir` falls back to `d+`), header comment (blast geometry for the
+  new specials)
+- `game.js` — placement loop (`cross` / `diagonal` / `rainbow` branches), `renderGem`
+  (`cross-special`, `diagonal-special` + `.d-plus` / `.d-minus` slope bar, `rainbow-special`
+  rainbow-gradient ring), gem-type comment (new specials + new `dir` vocabulary)
+- `index.html` — CSS for the three new specials (`.cross-special`, `.diagonal-special` + slope
+  bar, `.rainbow-special`)
+- `tests/engine.test.js` — new assertions (cross blast, diagonal d+/d- blast + defensive
+  fallback, rainbow blast, popSet birth-cell-kept for cross and rainbow)
+- `docs/bugs/repro.js` — `simulateResolve` placement branches for the three new specials
+- `docs/features/matching-types.md`, `docs/features/README.md`, `AGENTS.md` — assertion counts
 
 ## Validation gate
 
-- `node tests/engine.test.js` — new assertions:
-  - `cross` blast = full row + full column through the birth cell (both directions, no gaps).
-  - `diagonal` blast = full diagonal along the slope through the birth cell (both directions).
-  - `rainbow` blast = every cell of the same type anywhere on the board.
-  - Placement keeps the birth cell alive (inherits popSet — verify).
-  - `resolveSpecials` rank: bomb > rainbow > cross/diagonal > line.
-  - `specials` for a T/L spawns exactly one gem at the intersection.
-  - No regression: existing bomb/line blasts unchanged.
-- `node docs/bugs/repro.js` — BUG-001/002/003/007/010 must stay PASS.
+- `node tests/engine.test.js` — green, 152 assertions (was 132; +20 new: cross blast, diagonal
+  blast both slopes + defensive fallback, rainbow blast, popSet birth-cell-kept for cross and
+  rainbow). Existing bomb/line blasts unchanged.
+- `node docs/bugs/repro.js` — BUG-001/002/003/007/009/010 stay PASS.
 
 ## Risks
 
