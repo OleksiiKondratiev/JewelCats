@@ -758,17 +758,25 @@
       width: min(430px, 100%);
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      padding: 18px;
-      /* Room for the sticky ✕ Close button so the last row is never hidden behind it. */
-      padding-bottom: 52px;
       background: rgba(20, 10, 42, 0.95);
       border: 2px solid var(--neon-purple);
       border-radius: 16px;
       box-shadow: 0 0 22px rgba(180, 115, 255, 0.35), inset 0 0 12px rgba(180, 115, 255, 0.12);
       text-align: center;
-      overflow-y: auto;
+      overflow: hidden;
       max-height: 100%;
+    }
+
+    /* Scrollable region — the sticky Close button lives outside it as a footer,
+       so content never scrolls under the button (BUG-016). */
+    .menu-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 18px 18px 10px;
     }
 
     .menu-panel h2 {
@@ -865,16 +873,17 @@
     .menu-close {
       font-family: inherit;
       font-size: 12px;
+      font-weight: 700;
       color: #fff;
       cursor: pointer;
-      padding: 10px 16px;
+      padding: 12px 16px;
       border: 2px solid var(--neon-cyan);
       border-radius: 12px;
       background: rgba(77, 208, 255, 0.14);
       box-shadow: 0 0 12px rgba(77, 208, 255, 0.35);
       transition: transform 0.12s, box-shadow 0.12s, background 0.12s;
       align-self: center;
-      margin-top: 4px;
+      margin: 0 18px 16px;
     }
 
     .menu-close:hover {
@@ -883,14 +892,26 @@
       box-shadow: 0 0 18px rgba(77, 208, 255, 0.55);
     }
 
-    /* Keep the exit button pinned to the bottom of the panel's visible area so it
-       stays reachable even when the panel scrolls (narrow / tall panels). */
-    #options-close-btn,
-    #help-close-btn {
-      position: sticky;
-      bottom: 0;
-      z-index: 1;
-      background: rgba(30, 15, 60, 0.95);
+    /* Reset high score — its own amber identity, never mistake it for the Close button. */
+    .reset-btn {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffd166;
+      cursor: pointer;
+      padding: 10px 16px;
+      border: 2px solid #ffb454;
+      border-radius: 12px;
+      background: rgba(255, 180, 84, 0.12);
+      box-shadow: 0 0 12px rgba(255, 180, 84, 0.28);
+      transition: transform 0.12s, box-shadow 0.12s, background 0.12s;
+      align-self: center;
+    }
+
+    .reset-btn:hover {
+      transform: scale(1.04);
+      background: rgba(255, 180, 84, 0.22);
+      box-shadow: 0 0 18px rgba(255, 180, 84, 0.45);
     }
 
     /* Universal hide helper */
@@ -968,54 +989,58 @@
              open — the menu is the visible surface. -->
         <div class="menu-overlay hidden" id="menu-overlay">
           <div class="menu-panel hidden" id="options-panel">
-            <h2>⚙ Options</h2>
-            <p>Settings arrive with their own items:</p>
-            <label class="option-row" for="timer-toggle">
-              <input type="checkbox" id="timer-toggle" checked />
-              <span>⏱ Timer <small>(on/off — stops the clock, shows ∞)</small></span>
-            </label>
-            <label class="option-row" for="sound-toggle">
-              <input type="checkbox" id="sound-toggle" checked />
-              <span>🔊 Sound effects <small>(move / match / blast / chain / game over)</small></span>
-            </label>
-            <label class="option-row" for="music-toggle">
-              <input type="checkbox" id="music-toggle" checked />
-              <span>🎵 Background music <small>(chiptune loop — on/off)</small></span>
-            </label>
-            <label class="option-row" for="mute-all-toggle">
-              <input type="checkbox" id="mute-all-toggle" />
-              <span>🔇 Mute all <small>(sound + music — on/off)</small></span>
-            </label>
-            <button class="menu-close" id="reset-high-score-btn" type="button">🗑 Reset high score</button>
-            <div class="option-note">
-              <strong>High score</strong> persists across games in localStorage; <strong>Stage</strong> tracks score-to-beat bonuses.
+            <div class="menu-body">
+              <h2>⚙ Options</h2>
+              <p>Settings arrive with their own items:</p>
+              <label class="option-row" for="timer-toggle">
+                <input type="checkbox" id="timer-toggle" checked />
+                <span>⏱ Timer <small>(on/off — stops the clock, shows ∞)</small></span>
+              </label>
+              <label class="option-row" for="sound-toggle">
+                <input type="checkbox" id="sound-toggle" checked />
+                <span>🔊 Sound effects <small>(move / match / blast / chain / game over)</small></span>
+              </label>
+              <label class="option-row" for="music-toggle">
+                <input type="checkbox" id="music-toggle" checked />
+                <span>🎵 Background music <small>(chiptune loop — on/off)</small></span>
+              </label>
+              <label class="option-row" for="mute-all-toggle">
+                <input type="checkbox" id="mute-all-toggle" />
+                <span>🔇 Mute all <small>(sound + music — on/off)</small></span>
+              </label>
+              <button class="reset-btn" id="reset-high-score-btn" type="button">🗑 Reset high score</button>
+              <div class="option-note">
+                <strong>High score</strong> persists across games in localStorage; <strong>Stage</strong> tracks score-to-beat bonuses.
+              </div>
             </div>
             <button class="menu-close" id="options-close-btn">✕ Close</button>
           </div>
           <div class="menu-panel hidden" id="help-panel">
-            <h2>? Help</h2>
-            <div class="help-rule">
-              <strong>How to play</strong>
-              <ul>
-                <li>Swap neighboring cats to line up <strong>3+</strong> of the same color.</li>
-                <li>Match 4 → <strong>line blaster</strong> · match 5 → <strong>bomb</strong>.</li>
-                <li>Cascades build a chain — every chain level adds +25% to the points.</li>
-              </ul>
-            </div>
-            <div class="help-rule">
-              <strong>Scoring</strong>
-              <ul>
-                <li>60 pts per cell removed × the chain multiplier.</li>
-                <li>Diagonal / T-L shapes, rainbow specials, stage bonuses → FEAT-02/03/08.</li>
-              </ul>
-            </div>
-            <div class="help-rule">
-              <strong>Controls</strong>
-              <ul>
-                <li>Click or swipe on the board to swap.</li>
-                <li>Start/Pause resumes or pauses the run.</li>
-                <li>Esc or the Close button closes this panel.</li>
-              </ul>
+            <div class="menu-body">
+              <h2>? Help</h2>
+              <div class="help-rule">
+                <strong>How to play</strong>
+                <ul>
+                  <li>Swap neighboring cats to line up <strong>3+</strong> of the same color.</li>
+                  <li>Match 4 → <strong>line blaster</strong> · match 5 → <strong>bomb</strong>.</li>
+                  <li>Cascades build a chain — every chain level adds +25% to the points.</li>
+                </ul>
+              </div>
+              <div class="help-rule">
+                <strong>Scoring</strong>
+                <ul>
+                  <li>60 pts per cell removed × the chain multiplier.</li>
+                  <li>Diagonal / T-L shapes, rainbow specials, stage bonuses → FEAT-02/03/08.</li>
+                </ul>
+              </div>
+              <div class="help-rule">
+                <strong>Controls</strong>
+                <ul>
+                  <li>Click or swipe on the board to swap.</li>
+                  <li>Start/Pause resumes or pauses the run.</li>
+                  <li>Esc or the Close button closes this panel.</li>
+                </ul>
+              </div>
             </div>
             <button class="menu-close" id="help-close-btn">✕ Close</button>
           </div>
