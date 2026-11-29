@@ -102,6 +102,9 @@
   // Persists across games (FEAT-10) — never reset by startGame. The individual
   // toggles are untouched and honored again when the mute is turned off.
   let muteAll = false;
+  // Prior Sound/Music state saved when mute-all engages (FEAT-11) — restored on
+  // release so the individual toggles come back exactly as they were.
+  let prevAudio = null;
   // Score-to-beat stage ladder (FEAT-08): 0 = not started; 1..4 = stages reached.
   // Per-run only — reset to 0 on each startGame.
   let stageIndex = 0;
@@ -1014,6 +1017,12 @@
   // across runs (not per-run) — the master sound control alongside the timer.
   soundToggle.addEventListener('change', () => {
     sfx.setEnabled(soundToggle.checked);
+    if (soundToggle.checked && muteAll) {
+      // Audio intent wins over the silence (FEAT-11): a sound the user explicitly
+      // turned on must not stay muted. The other channel keeps its current state.
+      muteAll = false;
+      muteAllToggle.checked = false;
+    }
   });
 
   // Music toggle (FEAT-05): flips the background-music loop on/off. Persists
@@ -1023,15 +1032,34 @@
   musicToggle.addEventListener('change', () => {
     music.setEnabled(musicToggle.checked);
     if (!musicToggle.checked) music.pause();
+    if (musicToggle.checked && muteAll) {
+      // Audio intent wins over the silence (FEAT-11) — see the sound handler.
+      muteAll = false;
+      muteAllToggle.checked = false;
+    }
   });
 
-  // Unified mute (FEAT-08): silences both channels at once. The individual toggles
-  // (sound/music) are untouched and honored again when the mute is turned off.
-  // Persists across games (FEAT-10) — never reset by startGame.
+  // Unified mute (FEAT-08 / FEAT-11): silences both channels at once — and, like the
+  // other options, unchecks Sound + Music and disables the channels. The prior
+  // state is saved and restored when mute is turned off. Persists across games
+  // (FEAT-10) — never reset by startGame.
   muteAllToggle.addEventListener('change', () => {
     muteAll = muteAllToggle.checked;
-    sfx.setMuted(muteAll);
-    music.setMuted(muteAll);
+    if (muteAll) {
+      prevAudio = { sound: soundToggle.checked, music: musicToggle.checked };
+      soundToggle.checked = false;
+      musicToggle.checked = false;
+      sfx.setEnabled(false);
+      music.setEnabled(false);
+      music.pause();
+    } else {
+      const prev = prevAudio || { sound: true, music: true };
+      soundToggle.checked = prev.sound;
+      musicToggle.checked = prev.music;
+      sfx.setEnabled(prev.sound);
+      music.setEnabled(prev.music);
+      if (prev.music && state === 'playing') music.resume();
+    }
   });
 
   // Reset high score (FEAT-08): clears the persisted record and the display.

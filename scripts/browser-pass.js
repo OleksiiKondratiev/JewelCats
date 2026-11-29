@@ -465,15 +465,14 @@ async function main() {
     if (muteBox) await clickAt(muteBox.x, muteBox.y);     // was unchecked → checked
     const flipped = await evaluate('({ sound: document.getElementById(\'sound-toggle\')?.checked, music: document.getElementById(\'music-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
     check('FEAT-10: sound + music + mute-all toggles flip', flipped && flipped.sound === false && flipped.music === false && flipped.mute === true, flipped ? `sound=${flipped.sound} music=${flipped.music} mute=${flipped.mute}` : 'no state');
-    // Restore the defaults: timer on, sound on, music on, mute off.
+    // Restore the defaults: timer on, sound on, music on. Flipping sound on
+    // unchecks mute-all automatically — audio intent wins (FEAT-11).
     const timerBox2 = await boxCenter('timer-toggle');
     if (timerBox2) await clickAt(timerBox2.x, timerBox2.y);   // was unchecked → checked
     const soundBox2 = await boxCenter('sound-toggle');
-    if (soundBox2) await clickAt(soundBox2.x, soundBox2.y);   // was unchecked → checked
+    if (soundBox2) await clickAt(soundBox2.x, soundBox2.y);   // was unchecked → checked (auto-unmutes)
     const musicBox2 = await boxCenter('music-toggle');
     if (musicBox2) await clickAt(musicBox2.x, musicBox2.y);   // was unchecked → checked
-    const muteBox2 = await boxCenter('mute-all-toggle');
-    if (muteBox2) await clickAt(muteBox2.x, muteBox2.y);     // was checked → unchecked
     const restored = await evaluate('({ timer: document.getElementById(\'timer-toggle\')?.checked, sound: document.getElementById(\'sound-toggle\')?.checked, music: document.getElementById(\'music-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
     check('FEAT-10: defaults restored after the checks', restored && restored.timer === true && restored.sound === true && restored.music === true && restored.mute === false, restored ? `timer=${restored.timer} sound=${restored.sound} music=${restored.music} mute=${restored.mute}` : 'no state');
     const closeOpts2 = await boxCenter('options-close-btn');
@@ -481,6 +480,36 @@ async function main() {
     const hudLive = await evaluate('document.getElementById(\'timer\')?.textContent');
     check('FEAT-10: HUD clock is live after restore', hudLive !== '∞' && /\d/.test(hudLive || ''), `hud=${hudLive}`);
   }
+  // ---- Mute-all sync (FEAT-11) ----
+  console.log('\n=== mute-all sync (FEAT-11) ===');
+  const syncOpts = await boxCenter('options-btn');
+  if (syncOpts) {
+    await clickAt(syncOpts.x, syncOpts.y);
+    await sleep(400);
+    // Mute on: sound + music checkboxes must uncheck, mute-all must check.
+    const muteBoxOn = await boxCenter('mute-all-toggle');
+    if (muteBoxOn) await clickAt(muteBoxOn.x, muteBoxOn.y);
+    const muted = await evaluate('({ sound: document.getElementById(\'sound-toggle\')?.checked, music: document.getElementById(\'music-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
+    check('FEAT-11: mute on unchecks sound + music', muted && muted.sound === false && muted.music === false && muted.mute === true, muted ? `sound=${muted.sound} music=${muted.music} mute=${muted.mute}` : 'no state');
+    // Mute off: the saved prior state restores.
+    if (muteBoxOn) await clickAt(muteBoxOn.x, muteBoxOn.y);
+    const restoredMute = await evaluate('({ sound: document.getElementById(\'sound-toggle\')?.checked, music: document.getElementById(\'music-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
+    check('FEAT-11: mute off restores the prior state', restoredMute && restoredMute.sound === true && restoredMute.music === true && restoredMute.mute === false, restoredMute ? `sound=${restoredMute.sound} music=${restoredMute.music} mute=${restoredMute.mute}` : 'no state');
+    // Re-check sound while mute is on: mute-all unchecks (audio intent wins).
+    const muteBoxRe = await boxCenter('mute-all-toggle');
+    if (muteBoxRe) await clickAt(muteBoxRe.x, muteBoxRe.y);   // unchecked → checked
+    const soundBoxRe = await boxCenter('sound-toggle');
+    if (soundBoxRe) await clickAt(soundBoxRe.x, soundBoxRe.y);   // unchecked → checked
+    const rechecked = await evaluate('({ sound: document.getElementById(\'sound-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
+    check('FEAT-11: re-checking sound while muted unchecks mute-all', rechecked && rechecked.sound === true && rechecked.mute === false, rechecked ? `sound=${rechecked.sound} mute=${rechecked.mute}` : 'no state');
+    // Restore music on and close the menu.
+    const musicBoxRe = await boxCenter('music-toggle');
+    if (musicBoxRe) await clickAt(musicBoxRe.x, musicBoxRe.y);   // unchecked → checked
+    const closeRe = await boxCenter('options-close-btn');
+    if (closeRe) { await clickAt(closeRe.x, closeRe.y); await sleep(350); }
+  }
+
+
 
 
   const shotFinal = await capture('final');
