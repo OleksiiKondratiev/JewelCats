@@ -16,6 +16,15 @@ engine/game code. FEAT-01 and FEAT-02 have shipped (2026-11-28); the rest are pl
 | [FEAT-06](timer-toggle.md) | Timer on/off toggle (live) | #6 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
 | [FEAT-07](options-help.md) | Separate Options & Help menus + screen layout | Menu addition | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
 | [FEAT-08](other-improvements.md) | High score, unified mute, score-to-beat stages | #8 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
+| [FEAT-09](combined-start-button.md) | One combined Start/Pause/New-Game button (footer) | #2 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
+| [FEAT-10](options-persistence.md) | Options persist across games; timer no longer reset on new game | #3 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
+| [FEAT-11](mute-all-sync.md) | Mute-all untoggles Sound + Music (both ways) | #4 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
+| [FEAT-12](options-descriptions.md) | Better Options descriptions, no () parentheticals | #5 | Open | `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
+| [FEAT-13](stages-are-new-game.md) | Stages start as the new game (HUD shows Stage 1) | #8 | Open | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
+| [FEAT-14](music-theme.md) | More fun background music (jewel blast / cats theme) | #9 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
+| [FEAT-15](sfx-richer.md) | Richer sound effects (jewel blast / cats theme) | #10 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
+| [FEAT-16](max-moves-slider.md) | Max-moves slider in Options (10/20/40/off) | #11 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
+| [FEAT-17](help-pictures.md) | Help menu with proper pictures | #12 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
 
 ## How to use
 
