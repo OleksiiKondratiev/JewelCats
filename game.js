@@ -635,7 +635,7 @@
     movesEl.textContent = moves;
     timerEl.textContent = timerEnabled ? timeLeft : '∞';
     highScoreEl.textContent = highScore;
-    stageEl.textContent = stageIndex === 0 ? '—' : `${stageIndex} / ${STAGE_LADDER.length}`;
+    stageEl.textContent = stageIndex === 0 ? `Stage 1 / ${STAGE_LADDER.length}` : `Stage ${Math.min(stageIndex + 1, STAGE_LADDER.length)} / ${STAGE_LADDER.length}`;
   }
 
   function endGame(title) {

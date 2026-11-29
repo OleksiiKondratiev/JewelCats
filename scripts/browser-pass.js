@@ -253,6 +253,8 @@ async function main() {
 
   const hud = await evaluate(`({ score: document.getElementById('score')?.textContent, moves: document.getElementById('moves')?.textContent, timer: document.getElementById('timer')?.textContent })`);
   check('HUD initial values', hud.moves === '20' && hud.score === '0', `moves=${hud.moves} score=${hud.score} timer=${hud.timer}`);
+  const freshStage = await evaluate(`document.getElementById('stage')?.textContent`);
+  check('FEAT-13: fresh game shows Stage 1 / 4', freshStage === 'Stage 1 / 4', `stage=${freshStage}`);
   const shotBoot = await capture('boot');
   console.log(`  screenshot: ${shotBoot}`);
 
@@ -401,6 +403,60 @@ async function main() {
 
 
   // ---- Menus ----
+  // ---- Stages (FEAT-13): reaching stage 1 advances the cell ----
+  // A bounded real-play loop: each iteration the real engine picks the highest-yield
+  // valid adjacent swap (matched.size), real mouse input performs it, and the HUD
+  // stage cell is re-read. PASS once the cell shows a stage >= 2. Board-dependent,
+  // so the cap (15) and the run-end bail keep it honest.
+  console.log('\n=== stages (FEAT-13) ===');
+  let stageAdvanced = false;
+  let lastStage = freshStage;
+  for (let i = 0; i < 15; i++) {
+    const stageNow = await evaluate(`document.getElementById('stage')?.textContent`);
+    lastStage = stageNow;
+    if (stageNow && /Stage [2-4]/.test(stageNow)) { stageAdvanced = true; break; }
+    const over = await evaluate(`document.getElementById('overlay')?.classList.contains('hidden') === false`);
+    if (over) { console.log(`  run ended before reaching stage 1 (stage=${stageNow})`); break; }
+    const pick = await evaluate(`(() => {
+      const E = window.JewelEngine;
+      const cells = [...document.querySelectorAll('.cell')];
+      if (!cells.length) return null;
+      const size = Math.max(...cells.map((c) => +c.dataset.r)) + 1;
+      const grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+      for (const cell of cells) {
+        const img = cell.querySelector('.gem img');
+        const m = img?.getAttribute('alt')?.match(/Cat type ([0-9]+)/);
+        if (!m) return null;
+        grid[+cell.dataset.r][+cell.dataset.c] = { type: +m[1] };
+      }
+      let best = null;
+      for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+        for (const [dr, dc] of [[0, 1], [1, 0]]) {
+          const r2 = r + dr, c2 = c + dc;
+          if (r2 >= size || c2 >= size) continue;
+          if (!grid[r][c] || !grid[r2][c2]) continue;
+          if (grid[r][c].type === grid[r2][c2].type) continue;
+          const copy = grid.map((row) => row.map((cell) => (cell ? { type: cell.type } : null)));
+          const tmp = copy[r][c]; copy[r][c] = copy[r2][c2]; copy[r2][c2] = tmp;
+          const res = E.findMatches(copy, size);
+          const matched = res.matched?.size ?? 0;
+          if (matched <= 0) continue;
+          if (!best || matched > best.matched) best = { matched, r, c, r2, c2 };
+        }
+      }
+      return best;
+    })()`);
+    if (!pick) { console.log('  no valid swap found — board exhausted'); break; }
+    const a = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${pick.r}"][data-c="${pick.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const b = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${pick.r2}"][data-c="${pick.c2}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await clickAt(a.x, a.y);
+    await sleep(140);
+    await clickAt(b.x, b.y);
+    await waitForBoardStable();
+  }
+  check('FEAT-13: reaching stage 1 advances the cell to Stage 2 / 4', stageAdvanced, `stage=${lastStage}`);
+
+
   console.log('\n=== menus ===');
   const menus = await evaluate(`(() => {
     const opts = document.getElementById('options-btn');
