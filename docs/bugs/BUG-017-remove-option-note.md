@@ -5,7 +5,7 @@
 | ID | BUG-017 |
 | Severity | Low |
 | Type | UX |
-| Status | Open |
+| Status | Fixed (714324c) |
 | Component | `index.html` (`.option-note`, `#options-panel`) |
 | Affected lines | `index.html:855-863` (`.option-note` CSS), `index.html:990-992` (note markup) |
 | Repro | manual — open Options |
