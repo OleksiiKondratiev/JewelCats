@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-11 |
 | Item | #4 — mute-all button should untoggle the Sound effects and Background music buttons |
-| Status | Open |
+| Status | Done (632a2e2) |
 | Component | `game.js` (mute-all toggle handler) |
 | Affected lines | `game.js` (mute handler) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) |
