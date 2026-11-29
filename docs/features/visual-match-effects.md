@@ -4,9 +4,9 @@
 |---|---|
 | ID | FEAT-01 |
 | Item | #1 — visual / feedback effects |
-| Status | Planned |
+| Status | Implemented |
 | Component | `game.js`, `index.html` (CSS) |
-| Affected lines | `game.js:401-406` (pop animation), `game.js:479-487` (showPopup), `index.html:449-512` (`.overlay`, `.popup`) |
+| Affected lines | `game.js:420-451` (burstParticles), `game.js:800-854` (birth flash / glow / shake / particles), `index.html:448-525` (`.particle`, `.matched-glow`, `.shake`, `.birth-flash`) |
 | Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM-bound features |
 
 ## Symptom (what today does)

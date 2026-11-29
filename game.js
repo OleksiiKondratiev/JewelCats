@@ -45,6 +45,9 @@
     '1_orange_cat.png'
   ];         // per chain level multiplier step
 
+  // Per-type neon particle palette (FEAT-01) — one color per cat type.
+  const GEM_COLORS = ['#ff4d6d', '#ffd23f', '#4ade80', '#4cc9f0', '#c77dff', '#ff9f45'];
+
   // ---- DOM ----
   const boardEl = document.getElementById('board');
   const scoreEl = document.getElementById('score');
@@ -410,6 +413,43 @@
     if (grid[r][c]) cell.appendChild(renderGem(grid[r][c], r, c, animate));
   }
 
+  // ---- Visual effects (FEAT-01) ----
+  // Small colored particles burst outward from a cleared cell's center.
+  // Positioned absolutely inside #board's parent (.board-wrap); each is removed
+  // after ~400ms — no leak, no new timer beyond the per-particle cleanup.
+  function burstParticles(r, c, gemType) {
+    const cell = cellAt(r, c);
+    if (!cell) return;
+    const parent = boardEl.parentElement;
+    const parentRect = parent.getBoundingClientRect();
+    const cellRect = cell.getBoundingClientRect();
+    const centerX = cellRect.left - parentRect.left + cellRect.width / 2;
+    const centerY = cellRect.top - parentRect.top + cellRect.height / 2;
+    const size = cellRect.width;
+    const color = GEM_COLORS[gemType] || '#ffffff';
+    const count = 3 + Math.floor(Math.random() * 2);       // 3–4 particles
+    for (let i = 0; i < count; i++) {
+      const p = document.createElement('span');
+      p.className = 'particle';
+      const angle = Math.random() * Math.PI * 2;
+      const distance = size * (0.4 + Math.random() * 0.6); // 0.4–1.0 × cell
+      const dx = Math.cos(angle) * distance;
+      const dy = Math.sin(angle) * distance;
+      const duration = 300 + Math.random() * 80;            // 300–380ms
+      const px = 5 + Math.random() * 5;                     // 5–10px
+      p.style.left = `${centerX}px`;
+      p.style.top = `${centerY}px`;
+      p.style.width = `${px}px`;
+      p.style.height = `${px}px`;
+      p.style.background = color;
+      p.style.setProperty('--dx', `${dx}px`);
+      p.style.setProperty('--dy', `${dy}px`);
+      p.style.setProperty('--dur', `${duration}ms`);
+      parent.appendChild(p);
+      setTimeout(() => p.remove(), 400);
+    }
+  }
+
   // ---- Game flow ----
   function startGame() {
     runId++;                   // cancel any in-flight cascade from a previous run
@@ -729,10 +769,16 @@
     const extraClear = collectSpecialClears(matched);
 
     // FEAT-04: one blast sound per pre-existing special detonated in this step.
+    // Also records whether a special detonated — the FEAT-01 screen shake uses
+    // it, read before placement mutates the board (pre-existing specials only).
+    let blast = false;
     for (const key of matched) {
       const [r, c] = key.split('-').map(Number);
       const gem = grid[r]?.[c];
-      if (gem?.special) sfx.blast(gem.special);
+      if (gem?.special) {
+        blast = true;
+        sfx.blast(gem.special);
+      }
     }
 
     // Resolve overlapping runs sharing a birth cell (plus / T): the longest
@@ -751,6 +797,10 @@
       } else if (sp.spawn === 'line') {
         grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'line', dir: sp.dir };
       }
+      // FEAT-01: birth flash on the newly-placed special's cell — bright ring +
+      // scale pulse, removed by the re-render that follows the pop pass.
+      const cell = cellAt(sp.r, sp.c);
+      if (cell) cell.classList.add('birth-flash');
     }
 
     // Full clear set: matched + blast cells, keeping the birth cell of any newly
@@ -776,17 +826,38 @@
     // Returns true when the run ended; the caller bails out of the cascade.
     if (checkStages()) return;
 
-    // Animate pop on the cells that will actually be cleared.
+    // FEAT-01: glow flash on every matched cell (removed by the re-render below).
+    for (const k of matched) {
+      const [r, c] = k.split('-').map(Number);
+      const cell = cellAt(r, c);
+      if (cell) cell.classList.add('matched-glow');
+    }
+
+    // FEAT-01: screen shake on a special blast — single burst on .board-wrap,
+    // re-armed per blast, removed on the same timer that removes the pop/glow.
+    if (blast) {
+      const wrap = boardEl.parentElement;
+      wrap.classList.remove('shake');
+      void wrap.offsetWidth; // re-arm the burst animation
+      wrap.classList.add('shake');
+    }
+
+    // Animate pop on the cells that will actually be cleared, and burst particles
+    // from each cleared cell (same pass).
     clearAll.forEach((k) => {
       const [r, c] = k.split('-').map(Number);
       const cell = cellAt(r, c);
       const gem = cell?.firstChild;
       if (gem) { gem.classList.add('pop'); }
+      const type = grid[r]?.[c]?.type;
+      if (type !== undefined) burstParticles(r, c, type);
     });
 
     const myRun = runId;
     setTimeout(() => {
       if (myRun !== runId) return;   // paused / over — never touch the board
+      // FEAT-01: remove the board-wrap shake — the same timer that removes the pop/glow
+      boardEl.parentElement.classList.remove('shake');
       // remove gems (newly-created specials are kept alive by `keep`)
       for (const k of clearAll) {
         const [r, c] = k.split('-').map(Number);

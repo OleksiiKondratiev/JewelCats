@@ -4,9 +4,9 @@
 |---|---|
 | ID | FEAT-07 |
 | Item | Menu addition (requested panel layout) |
-| Status | Planned |
+| Status | Implemented |
 | Component | `index.html` (markup + CSS), `game.js` (menu open/close, footer wiring) |
-| Affected lines | `index.html:525-541` (`.footer`), `index.html:582-586` (footer markup), `game.js:200-215` (updateButtons), `game.js:163-175` (pauseGame), `game.js:180-198` (resumeGame) |
+| Affected lines | `index.html:604-672` (`.footer`, `.footer-buttons`), `index.html:674-682` (`.menu-overlay`), `index.html:864-945` (footer + menu markup), `game.js:488-549` (openMenu / closeMenu / hideMenu / setFooterDisabled), `game.js:551-584` (pauseGame / resumeGame) |
 | Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM-bound features |
 
 ## Symptom (what today does)
