@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-12 |
 | Item | #5 — improve the descriptions of the Options features; remove () descriptions |
-| Status | Open |
+| Status | Done (dca316b) |
 | Component | `index.html` (`.option-row span` / `small` markup) |
 | Affected lines | `index.html:972-991` (options panel rows) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) |
