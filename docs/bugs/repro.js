@@ -15,9 +15,6 @@ const E = require(path.join(__dirname, '..', '..', 'engine.js'));
 // Base fill with no accidental matches:
 // horizontal neighbours differ by 1 (mod 6), vertical neighbours alternate.
 const base = (r, c) => E.gem((c + r * 3) % 6);
-// Stricter fill: no two orthogonally adjacent cells share a type at all, so only the
-// cells a check writes down can ever form a run.
-const baseAdj = (r, c) => E.gem((r + 2 * c) % 6);
 
 let failing = 0;
 function check(bugId, label, cond, detail) {
@@ -32,8 +29,10 @@ function check(bugId, label, cond, detail) {
 // special created in this step cannot detonate in the same step.
 function simulateResolve(grid, specials, matched) {
   const extra = E.collectSpecialClears(matched, grid, 8);
-  // Resolve overlapping runs sharing a birth cell: the longest run wins
-  // deterministically (mirror of game.js placement).
+  // Resolve overlapping/hand-built specials sharing a birth cell: the strongest
+  // special wins (rainbow > bomb > line, via specialFor); ties fall back to the
+  // first run in scan order. Engine-backed via resolveSpecials (safety net —
+  // real boards no longer reach it).
   const placed = E.resolveSpecials(specials);
   for (const sp of placed) {
     if (sp.spawn === 'bomb') grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };
@@ -80,15 +79,20 @@ function simulateResolve(grid, specials, matched) {
     `extraClear=${extra.size} cells, total cleared=${clearAll.size} (run of 4 = 4 cells expected)`);
 }
 
-// ---- BUG-007: the longest run must win when two runs share a birth cell ----
+// ---- BUG-007: two runs sharing a birth cell must resolve as ONE compound shape ----
 {
-  const g = E.makeGrid(8, baseAdj);
+  // FEAT-02 contract: a 5+4 T/L junction is detected as a single shape in
+  // findMatches() and spawns ONE cross gem at the intersection (len 8) — no
+  // two-run split, no order-dependent winner. (A base pattern that produces
+  // a diagonal false positive must NOT be used here.)
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
   for (let c = 1; c <= 5; c++) g[3][c] = E.gem(4); // horizontal len 5, center (3,3)
   for (let r = 1; r <= 4; r++) g[r][3] = E.gem(4); // vertical   len 4, center (3,3)
   const { matched, specials } = E.findMatches(g, 8);
-  simulateResolve(g, specials, matched); // applies game.js' placement loop, in array order
-  check('BUG-007', 'cell (3,3) ends up a bomb (run of 5 beats the run of 4)', g[3][3].special === 'bomb',
-    `specials=${JSON.stringify(specials)} finalSpecialAt(3,3)=${g[3][3].special}`);
+  const cross = specials.find((sp) => sp.r === 3 && sp.c === 3);
+  check('BUG-007', 'the 5+4 junction spawns ONE cross (len 8) at the intersection, not a two-run split',
+    specials.length === 1 && cross && cross.shape === 'cross' && cross.spawn === 'cross' && cross.len === 8,
+    `specials=${JSON.stringify(specials)} matched=${matched.size}`);
 }
 
 // ---- BUG-010: specials[] must only describe runs that actually spawn a gem ----

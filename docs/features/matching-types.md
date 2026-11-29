@@ -4,17 +4,36 @@
 |---|---|
 | ID | FEAT-02 |
 | Item | #2 — richer matching types feeding #3 |
-| Status | Planned |
-| Component | `engine.js` `findMatches`, `specialFor` |
-| Affected lines | `engine.js:29-35` (specialFor), `engine.js:42-82` (findMatches), `engine.js:1-22` (header) |
-| Validation | `node tests/engine.test.js` (new assertions required) + `node docs/bugs/repro.js` (BUG-001/002/003/007/010 must stay green) |
+| Status | Implemented (issue #23) |
+| Component | `engine.js` `findMatches`, `specialFor`, `createsMatchAt`, `makeFallbackBoard` |
+| Affected lines | `engine.js:52-60` (specialFor), `engine.js:65-181` (findMatches), `engine.js:1-37` (header), `engine.js:204-216` (createsMatchAt), `engine.js:390-414` (makeFallbackBoard) |
+| Validation | `node tests/engine.test.js` (129 assertions, green) + `node docs/bugs/repro.js` (BUG-001/002/003/007/010 PASS) |
 
-## Symptom (what today does)
+> **Implementation note (2026-11-28):** shipped. The `findMatches` shape pass now runs
+> diagonals → T/L junctions → straight runs (see `engine.js:65-181`). Two supporting
+> changes were required for the match-free contract to hold:
+> - `createsMatchAt` (engine.js:204-216) also excludes diagonal completions (up-left and
+>   up-right rays, 3 cells back) — without this the starting board would contain diagonal
+>   runs of ≥ 4 that the shape pass detects.
+> - `buildBoard` (engine.js:354-388) falls back to type 0 when no type is valid (empty
+>   `allowed` set) — defensive; `makeFallbackBoard` replaces the old plain-diagonal
+>   pattern with a deterministic first-fit construction that is match-free under the new
+>   detection (straight + diagonal) and keeps the bottom-row trap (rows 0..2 of the last
+>   columns = 2,2,(2+1)%gemTypes; row size−2 col 2 = 2).
+> - BUG-007's two-runs-share-a-birth-cell scenario is superseded by the compound-shape
+>   contract (one cross, len 8) — the old `(r + 2 * c) % 6` fixture produced a diagonal
+>   false positive, so the tests/harness use `(c + 2 * r) % 6` (match-free) instead.
+
+## Symptom (what today does — pre-implementation baseline, superseded)
 
 `findMatches` (engine.js:42-82) detects only horizontal and vertical straight runs of the same
 type (len ≥ 3). A T/L shape is recorded as two straight runs sharing a cell and clears 5 cells;
 it spawns nothing (BUG-007 territory). A diagonal line is not detected at all. A run of 4 spawns
 a `line`; a run of 5 spawns a `bomb`; anything longer also spawns a `bomb`.
+
+> This is the baseline this feature replaced — see the implementation note above for the shipped
+> state. Do not re-read the contract below as a description of current code without checking
+> `engine.js`.
 
 ## Goal
 
@@ -88,15 +107,20 @@ and a T/L's intersection are claimed; a pure straight run including them is aban
 
 ## Files touched
 
-- `engine.js` — `specialFor`, `findMatches` (+ header comment), `resolveSpecials` (dedupe rule
-  unchanged, doc only)
+- `engine.js` — `specialFor` (rainbow), `findMatches` (shape pass: diagonals → T/L → straights,
+  atomic claim, abandon-not-truncate), header comment, `createsMatchAt` (diagonal exclusion),
+  `buildBoard` (empty-allowed fallback), `makeFallbackBoard` (deterministic first-fit),
+  `resolveSpecials` (dedupe rule unchanged, doc only)
 - `game.js` — nothing (the spawn types flow through the existing `placed` loop; placement for
   `cross`/`diagonal`/`rainbow` lands in FEAT-03)
-- `tests/engine.test.js` — new assertions
+- `tests/engine.test.js` — new assertions (diagonal runs, T/L junctions, straight-run rainbows,
+  BUG-007 contract, match-free fixtures)
+- `docs/bugs/repro.js` — BUG-007 check rewritten to the compound-shape contract
+- `docs/bugs/BUG-007-*.md` — rewritten to the compound-shape contract (superseded)
 
 ## Validation gate
 
-- `node tests/engine.test.js` — must stay green; **new assertions**:
+- `node tests/engine.test.js` — green, 129 assertions. Assertions now in place:
   - Diagonal run of 4 spawns a `diagonal` special at the middle cell; cells cleared.
   - Diagonal run of 3 is not detected (invisible).
   - Diagonal run of ≥ 4 excludes its cells from straight detection (no line/bomb/rainbow from
@@ -106,8 +130,8 @@ and a T/L's intersection are claimed; a pure straight run including them is aban
     spawns (4/5) — matches today.
   - Straight run of 6+ spawns a `rainbow` at the middle cell.
   - Pure straight run untouched (4 → line, 5 → bomb, 6+ → rainbow).
-- `node docs/bugs/repro.js` — BUG-001/002/003/007/010 must stay PASS (the new shapes must not
-  regress the existing special-gem rules).
+- `node docs/bugs/repro.js` — BUG-001/002/003/007/010 PASS (green, incl. the rewritten BUG-007
+  check).
 
 ## Risks
 

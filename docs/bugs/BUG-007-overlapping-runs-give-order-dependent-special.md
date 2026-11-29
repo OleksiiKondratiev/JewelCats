@@ -1,27 +1,27 @@
-# BUG-007 — Two runs sharing one birth cell: the shorter run overwrites the longer run's special
+# BUG-007 — Two runs sharing one birth cell: order-dependent special (superseded by FEAT-02)
 
 | Field | Value |
 |---|---|
 | ID | BUG-007 |
 | Severity | Medium |
 | Type | Gameplay defect (order-dependent behaviour) |
-| Status | Fixed (repro PASS) |
-| Component | `engine.js` `resolveSpecials()` (new), `game.js` placement + keep |
-| Affected lines | `engine.js` `resolveSpecials()`, `game.js` placement loop |
+| Status | Fixed (repro PASS) — superseded by FEAT-02 compound-shape detection |
+| Component | `engine.js` `findMatches()` (shape pass), `resolveSpecials()` (dedupe safety net) |
+| Affected lines | `engine.js` `findMatches()` shape pass, `resolveSpecials()` |
 | Repro | `node docs/bugs/repro.js` → `PASS [BUG-007]` |
 
 ## Symptom
 
 For a plus / T shape whose horizontal and vertical runs share the same center cell, the special
-that ends up on the board depends on the **order in which `findMatches()` happened to scan**
-(horizontal rows always before vertical columns), not on which run was longer. A 5-run that
-should award a bomb silently downgrades to a line blaster because a 4-run crossing the same cell
-is processed afterwards.
+that ends up on the board depended on the **order in which `findMatches()` happened to scan**
+(horizontal rows before vertical columns), not on which run was longer. A 5-run that should
+have awarded a bomb silently downgraded to a line blaster because a 4-run crossing the same
+cell was processed afterwards.
 
-## Reproduction steps
+## Reproduction steps (original defect)
 
 ```js
-const g = E.makeGrid(8, (r, c) => E.gem((r + 2 * c) % 6)); // no adjacent cells share a type
+const g = E.makeGrid(8, (r, c) => E.gem((r + 2 * c) % 6));
 for (let c = 1; c <= 5; c++) g[3][c] = E.gem(4); // horizontal run of 5, center (3,3)
 for (let r = 1; r <= 4; r++) g[r][3] = E.gem(4); // vertical   run of 4, center (3,3)
 const { specials } = E.findMatches(g, 8);
@@ -31,61 +31,41 @@ for (const sp of specials)
   else if (sp.len === 4) g[sp.r][sp.c] = { ...g[sp.r][sp.c], special: 'line' };
 ```
 
-Observed output:
+Observed (pre-FEAT-02): `specials` carried two entries sharing (3,3) — the vertical 4-run was
+processed last, so the cell ended up a plain `line` despite the 5-run.
 
-```
-specials=[{"r":3,"c":3,"type":4,"len":5,"dir":"h"},{"r":3,"c":3,"type":4,"len":4,"dir":"v"}]
-finalSpecialAt(3,3)=line
-```
+## Expected behaviour (as fixed, and superseded by FEAT-02)
 
-A 5-match plus a 4-match clears 8 gems and rewards the player with a plain line blaster.
+The best reward for the shape must win deterministically. FEAT-02 goes one step further: a
+compound junction is no longer two runs at all — it is **one shape** detected atomically in
+`findMatches()`, spawning a single `cross` gem at the intersection cell. The two-run
+order-dependent split can no longer reach `resolveSpecials()` from a real board.
 
-## Expected behaviour
+## Actual behaviour (current, FEAT-02)
 
-The best reward for the shape wins deterministically: if any run through the birth cell has
-`len >= 5`, that cell gets a `bomb`; otherwise a `line`. Mirrored cases must behave the same way
-(the 4-run being horizontal and the 5-run vertical, or vice versa).
+`findMatches()` detects a T/L junction (H >= 3, V >= 3, H + V - 1 >= 6) as ONE shape:
 
-## Actual behaviour
+- the shape owns the intersection cell;
+- the shape spawns a single `cross` gem (`spawn: 'cross'`) at the intersection;
+- `len` = H + V - 1 (distinct cells, intersection counted once);
+- the shape is claimed atomically — a shape whose intersection is already claimed is skipped;
+- detection order is diagonals, then T/L junctions, then straight runs; cells already claimed
+  by a shape are skipped in the straight pass.
 
-`findMatches()` appends one entry per run with the horizontal scan first (`engine.js:20-35`) and
-the vertical scan second (`engine.js:37-52`). `resolveBoard()` then applies them in array order
-with plain assignment (`engine.js`/`game.js:363-370`), so the last writer wins:
-
-```js
-if (sp.len >= 5) grid[sp.r][sp.c] = { ..., special: 'bomb' };
-else if (sp.len === 4) grid[sp.r][sp.c] = { ..., special: 'line' };  // overwrites the bomb
-```
-
-The same collision also silently merges two independent `keep` entries for the same cell
-(`game.js:382`), so the second special's orientation (`sp.dir`, see BUG-002) is lost too.
-
-## Suggested fix
-
-Resolve the collision explicitly instead of by scan order — e.g. rank specials per cell:
-
-```js
-const rank = (sp) => (sp.len >= 5 ? 2 : sp.len === 4 ? 1 : 0);
-const best = new Map();
-for (const sp of specials) {
-  const k = key(sp.r, sp.c);
-  if (!best.has(k) || rank(sp) > rank(best.get(k))) best.set(k, sp);
-}
-for (const sp of best.values()) { /* place the winner */ }
-```
-
-Or, better, detect compound shapes (plus/T) in `findMatches()` as a single special and award a
-documented reward (most match-3 games give a bomb for a plus shape).
+`resolveSpecials()` stays as the dedupe safety net for hand-built specials (two spawn-bearing
+entries sharing a birth cell): the strongest special wins (rainbow > bomb > line, via
+`specialFor`); ties fall back to the first run in scan order. Under FEAT-02 this path is no
+longer reachable from a real board.
 
 ## Acceptance criteria
 
-- [x] `docs/bugs/repro.js` reports `PASS [BUG-007]`.
-- [x] Unit tests both orientations of "len 5 + len 4 sharing a center" → `bomb`.
-- [x] Unit test: "len 4 horizontal + len 4 vertical sharing a center" → deterministic, documented
-      result (the horizontal run wins the tie).
-- [x] The chosen rule for plus/T shapes is written down in `engine.js`'s header comment.
+- [x] `docs/bugs/repro.js` reports `PASS [BUG-007]` — the 5+4 junction spawns ONE cross (len 8).
+- [x] Unit tests assert the compound-shape contract for len 5 + len 4 and len 4 + len 4
+      (both orientations) → ONE `cross` at the intersection.
+- [x] The contract is written down in `engine.js`'s header comment.
 
 ## Related
 
+FEAT-02 (`docs/features/matching-types.md`), FEAT-03 (cross/diagonal/rainbow placement),
 BUG-002 (orientation of the winning special), BUG-010 (phantom entries polluting the list),
 BUG-008.

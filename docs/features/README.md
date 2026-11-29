@@ -2,20 +2,20 @@
 
 Plans for the eight requested improvements (items 1–6 and 8, plus the Options/Help menu layout
 addition). Each file is an independent plan — one feature per doc — grounded in the current
-engine/game code. No implementation has happened yet; these are the blueprints.
+engine/game code. FEAT-01 and FEAT-02 have shipped (2026-11-28); the rest are plans.
 
 ## Board
 
-| ID | Title | Item | Component | Validation |
-|----|----|------|-----------|------------|
-| [FEAT-01](visual-match-effects.md) | Visual / feedback effects on matches | #1 | `game.js`, `index.html` | Manual browser pass |
-| [FEAT-02](matching-types.md) | Richer matching types (diagonal + T/L) | #2 | `engine.js`, `game.js` | Unit suite + `repro.js` |
-| [FEAT-03](special-gems.md) | New special-gem mechanics (cross / diagonal / rainbow) | #3 | `engine.js`, `game.js` | Unit suite + `repro.js` |
-| [FEAT-04](sound-effects.md) | Procedural sound effects (Web Audio) | #4 | `game.js`, `index.html` | Manual browser pass |
-| [FEAT-05](background-music.md) | Procedural background music (Web Audio) | #5 | `game.js`, `index.html` | Manual browser pass |
-| [FEAT-06](timer-toggle.md) | Timer on/off toggle (live) | #6 | `game.js`, `index.html` | Manual browser pass |
-| [FEAT-07](options-help.md) | Separate Options & Help menus + screen layout | Menu addition | `game.js`, `index.html` | Manual browser pass |
-| [FEAT-08](other-improvements.md) | High score, unified mute, score-to-beat stages | #8 | `game.js`, `index.html` | Manual browser pass |
+| ID | Title | Item | Status | Component | Validation |
+|----|----|------|--------|-----------|------------|
+| [FEAT-01](visual-match-effects.md) | Visual / feedback effects on matches | #1 | **Implemented** | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-02](matching-types.md) | Richer matching types (diagonal + T/L) | #2 | **Implemented** | `engine.js`, `game.js` | Unit suite + `repro.js` |
+| [FEAT-03](special-gems.md) | New special-gem mechanics (cross / diagonal / rainbow) | #3 | Planned | `engine.js`, `game.js` | Unit suite + `repro.js` |
+| [FEAT-04](sound-effects.md) | Procedural sound effects (Web Audio) | #4 | Planned | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-05](background-music.md) | Procedural background music (Web Audio) | #5 | Planned | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-06](timer-toggle.md) | Timer on/off toggle (live) | #6 | Planned | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-07](options-help.md) | Separate Options & Help menus + screen layout | Menu addition | Planned | `game.js`, `index.html` | Manual browser pass |
+| [FEAT-08](other-improvements.md) | High score, unified mute, score-to-beat stages | #8 | Planned | `game.js`, `index.html` | Manual browser pass |
 
 ## How to use
 
@@ -33,7 +33,7 @@ engine/game code. No implementation has happened yet; these are the blueprints.
 ## Validation gates
 
 ```bash
-node tests/engine.test.js     # unit suite — 97 assertions today; engine changes add assertions
+node tests/engine.test.js     # unit suite — 129 assertions today; engine changes add assertions
 node docs/bugs/repro.js       # engine-level bugs — exit 1 means a documented fix regressed
 node scripts/skills-verify.js # skills pin — unrelated to features, run as a sanity check
 ```

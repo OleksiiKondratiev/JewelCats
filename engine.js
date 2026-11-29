@@ -4,17 +4,37 @@
    objects { type, special, dir } and is independent of the browser.
    The `dir` field records the orientation a `line` gem was created with
    ('h' = clears its row, 'v' = clears its column) and follows the gem,
-   not the triggering run — see BUG-002.
-   Special placement (BUG-007): when two runs share one birth cell (a
-   plus / T shape), the longest run wins — a run of length >= 5 awards a
-   bomb, length === 4 awards a line. Ties fall back to the first run in
-   scan order (the horizontal one, since findMatches scans rows first).
-   The len → special rule lives in exactly one place: specialFor() below.
+   not the triggering run — see BUG-002. `diagonal` records its slope
+   ('d+' = slope +1, 'd-' = slope -1) and follows the gem the same way.
+   Special placement (BUG-007): compound shapes (T/L junctions, built
+   from a horizontal run and a vertical run sharing an intersection
+   cell) are detected as ONE shape in findMatches() — the shape owns
+   the intersection cell and spawns a single `cross` gem — so the
+   order-dependent two-runs-share-a-birth-cell case can no longer reach
+   resolveSpecials() from a real board. resolveSpecials() stays as the
+   dedupe safety net (see BUG-007): two spawn-bearing entries sharing a
+   birth cell dedupe by rank — the strongest special wins (rainbow > bomb >
+   line, via specialFor); ties fall back to the first run in scan order.
+   The len → special rule for straight runs lives in exactly one place:
+   specialFor() below. Shape families spawn a fixed type instead:
+   diagonals spawn `diagonal`, T/L junctions spawn `cross` — the shape
+   length does not change the spawn type.
    Match report (BUG-010): findMatches returns { matched, runs, specials } —
-   `runs` is every run of length >= 3, each carrying `spawn` = specialFor(len)
-   (len >= 5 → bomb, len === 4 → line, else null); `specials` is only the runs
-   that actually spawn a gem (spawn set). Consumers place/keep/clear via
-   `specials`; `runs` is for "which gems were hit".
+   `runs` is every straight run of length >= 3 plus the shape entries
+   (diagonals, then T/L junctions); pure straight runs carry
+   `spawn` = specialFor(len) (4 → line, 5 → bomb, 6+ → rainbow); shape
+   entries carry `shape: 'diagonal'|'cross'` with `spawn` = `diagonal`|`cross`.
+   `specials` is only the runs that actually spawn a gem (spawn set).
+   Consumers place/keep/clear via `specials`; `runs` is for "which gems were hit".
+   Shape detection (FEAT-02): diagonals (slope +1 NW→SE, then slope −1
+   NE→SW) are walked for maximal same-type runs of length >= 4; each run is
+   claimed atomically (a run touching any already-claimed cell is skipped
+   whole). Then cells are scanned top-to-bottom, left-to-right for T/L
+   junctions (H >= 3, V >= 3, H + V − 1 >= 6, intersection unclaimed) —
+   cells = the union of the two runs. Both shape families carry
+   `shape: 'diagonal'|'cross'`; pure straight runs carry `shape: null`.
+   Straight-run detection runs unchanged apart from claimed-cell exclusion:
+   a straight run that includes a claimed cell is abandoned (not truncated).
    Loaded in the browser via <script src="engine.js"> (before game.js) which
    attaches to window.JewelEngine — this is the SINGLE source of truth for
    every match-3 rule; game.js binds to it instead of re-implementing any
@@ -26,23 +46,100 @@
 
   const key = (r, c) => `${r}-${c}`;
 
-  // The single len → special rule (BUG-010): a run of length >= 5 awards a
-  // bomb, length === 4 awards a line, anything shorter creates nothing.
+  // The single len → special rule (BUG-010): a run of length >= 6 awards a
+  // rainbow, length === 5 awards a bomb, length === 4 awards a line, anything
+  // shorter creates nothing.
   function specialFor(len) {
-    if (len >= 5) return 'bomb';
+    if (len >= 6) return 'rainbow';
+    if (len === 5) return 'bomb';
     if (len === 4) return 'line';
     return null;
   }
 
   // ---- Match detection ----
-  // Returns { matched: Set of "r-c" keys, runs: [{r,c,type,len,dir,spawn}],
+  // Returns { matched: Set of "r-c" keys, runs: [{shape, r, c, type, len, dir, spawn}],
   //          specials: runs that actually spawn a gem (spawn set) }.
-  // Every run of length >= 3 is recorded in `runs`; `specials` is exactly the
-  // subset whose len >= 4 (spawn = 'line' or 'bomb').
+  // `matched` = shape cells ∪ pure straight-run cells; `runs` = shape entries
+  // (diagonals first, then T/L junctions) ∪ pure straight runs; `specials` is
+  // exactly the subset whose spawn is set (len >= 4 → line/bomb/rainbow, else null).
   function findMatches(grid, size) {
     const matched = new Set();
+    const claimed = new Set();   // cells claimed by the shape pass
     const runs = [];
 
+    // ---- Shape pass: diagonals (slope +1 NW→SE, then slope -1 NE→SW) ----
+    for (const dir of ['d+', 'd-']) {
+      const lo = dir === 'd+' ? -(size - 1) : 0;
+      const hi = dir === 'd+' ? size - 1 : 2 * (size - 1);
+      for (let k = lo; k <= hi; k++) {
+        // Enumerate the cells on this diagonal (k = r - c for 'd+', r + c for 'd-').
+        const cells = [];
+        if (dir === 'd+') {
+          for (let r = Math.max(0, k); r <= Math.min(size - 1, k + size - 1); r++) {
+            cells.push([r, r - k]);
+          }
+        } else {
+          for (let r = Math.max(0, k - (size - 1)); r <= Math.min(size - 1, k); r++) {
+            cells.push([r, k - r]);
+          }
+        }
+        if (cells.length < 4) continue;
+        // Walk the diagonal for maximal same-type runs.
+        let runStart = 0;
+        for (let i = 1; i <= cells.length; i++) {
+          const same = i < cells.length
+            && grid[cells[i][0]]?.[cells[i][1]]
+            && grid[cells[i - 1][0]]?.[cells[i - 1][1]]
+            && grid[cells[i][0]][cells[i][1]].type === grid[cells[i - 1][0]][cells[i - 1][1]].type;
+          if (!same) {
+            const len = i - runStart;
+            if (len >= 4) {
+              const runCells = cells.slice(runStart, i);
+              // Atomic claim: if any cell is already claimed, skip the whole run.
+              if (!runCells.some(([r, c]) => claimed.has(key(r, c)))) {
+                for (const [r, c] of runCells) {
+                  matched.add(key(r, c));
+                  claimed.add(key(r, c));
+                }
+                const mid = runCells[Math.floor(len / 2)];
+                runs.push({ shape: 'diagonal', r: mid[0], c: mid[1], type: grid[mid[0]][mid[1]]?.type, len, dir, spawn: 'diagonal' });
+              }
+            }
+            runStart = i;
+          }
+        }
+      }
+    }
+
+    // ---- Shape pass: T/L junctions (top-to-bottom, left-to-right) ----
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (claimed.has(key(r, c))) continue;
+        const gem = grid[r][c];
+        if (!gem) continue;
+        const type = gem.type;
+        // H: the longest horizontal same-type run through (r, c).
+        let hStart = c;
+        while (hStart > 0 && grid[r][hStart - 1]?.type === type) hStart--;
+        let hEnd = c;
+        while (hEnd < size - 1 && grid[r][hEnd + 1]?.type === type) hEnd++;
+        const H = hEnd - hStart + 1;
+        // V: the longest vertical same-type run through (r, c).
+        let vStart = r;
+        while (vStart > 0 && grid[vStart - 1][c]?.type === type) vStart--;
+        let vEnd = r;
+        while (vEnd < size - 1 && grid[vEnd + 1][c]?.type === type) vEnd++;
+        const V = vEnd - vStart + 1;
+        if (H >= 3 && V >= 3 && H + V - 1 >= 6) {
+          for (let cc = hStart; cc <= hEnd; cc++) { matched.add(key(r, cc)); claimed.add(key(r, cc)); }
+          for (let rr = vStart; rr <= vEnd; rr++) { matched.add(key(rr, c)); claimed.add(key(rr, c)); }
+          runs.push({ shape: 'cross', r, c, type, len: H + V - 1, dir: null, spawn: 'cross' });
+        }
+      }
+    }
+
+    // ---- Pure straight runs (unchanged, apart from claimed-cell exclusion) ----
+    // A straight run that includes a claimed cell is abandoned (not truncated).
     // horizontal
     for (let r = 0; r < size; r++) {
       let runStart = 0;
@@ -50,10 +147,10 @@
         const same = c < size && grid[r][c] && grid[r][c - 1] && grid[r][c].type === grid[r][c - 1].type;
         if (!same) {
           const len = c - runStart;
-          if (len >= 3 && grid[r][runStart]) {
+          if (len >= 3 && grid[r][runStart] && !runHasClaimed(claimed, r, runStart, c - 1, true)) {
             addRun(matched, r, r, runStart, c - 1);
             const sr = r, sc = runStart + Math.floor(len / 2);
-            runs.push({ r: sr, c: sc, type: grid[r][sc]?.type, len, dir: 'h', spawn: specialFor(len) });
+            runs.push({ shape: null, r: sr, c: sc, type: grid[r][sc]?.type, len, dir: 'h', spawn: specialFor(len) });
           }
           runStart = c;
         }
@@ -67,10 +164,10 @@
         const same = r < size && grid[r][c] && grid[r - 1][c] && grid[r][c].type === grid[r - 1][c].type;
         if (!same) {
           const len = r - runStart;
-          if (len >= 3 && grid[runStart][c]) {
+          if (len >= 3 && grid[runStart][c] && !runHasClaimed(claimed, c, runStart, r - 1, false)) {
             addRun(matched, runStart, r - 1, c, c);
             const sr = runStart + Math.floor(len / 2), sc = c;
-            runs.push({ r: sr, c: sc, type: grid[sr][sc]?.type, len, dir: 'v', spawn: specialFor(len) });
+            runs.push({ shape: null, r: sr, c: sc, type: grid[sr][sc]?.type, len, dir: 'v', spawn: specialFor(len) });
           }
           runStart = r;
         }
@@ -81,6 +178,17 @@
     return { matched, runs, specials: runs.filter((run) => run.spawn) };
   }
 
+  // True if any cell in a pure straight run is already claimed by the shape pass.
+  // `fixed` is the row (horizontal) or column index (vertical), `start..end`
+  // the run's extent along the free axis.
+  function runHasClaimed(claimed, fixed, start, end, horizontal) {
+    for (let i = start; i <= end; i++) {
+      const k = horizontal ? key(fixed, i) : key(i, fixed);
+      if (claimed.has(k)) return true;
+    }
+    return false;
+  }
+
   // Add every cell in the rectangle [rStart..rEnd] x [cStart..cEnd].
   function addRun(set, rStart, rEnd, cStart, cEnd) {
     for (let r = rStart; r <= rEnd; r++) {
@@ -89,9 +197,15 @@
   }
 
   // ---- Board building helpers ----
+  // A cell may not be placed with a type that would immediately complete a run:
+  // a 3-in-a-row horizontally or vertically, or a diagonal run of 4 (three cells
+  // immediately up-left / up-right). One function covers both the constructor
+  // guarantee and the fallback board's match-free invariant.
   function createsMatchAt(grid, r, c, type) {
     if (c >= 2 && grid[r][c - 1]?.type === type && grid[r][c - 2]?.type === type) return true;
     if (r >= 2 && grid[r - 1]?.[c]?.type === type && grid[r - 2]?.[c]?.type === type) return true;
+    if (r >= 3 && c >= 3 && grid[r - 1]?.[c - 1]?.type === type && grid[r - 2]?.[c - 2]?.type === type && grid[r - 3]?.[c - 3]?.type === type) return true;
+    if (r >= 3 && grid[r - 1]?.[c + 1]?.type === type && grid[r - 2]?.[c + 2]?.type === type && grid[r - 3]?.[c + 3]?.type === type) return true;
     return false;
   }
 
@@ -204,9 +318,13 @@
   // awards a line. Ties fall back to the first run in scan order (the
   // horizontal one). Returns one winning special per birth cell.
   function resolveSpecials(specials) {
-    // Rank derives from the single len → special rule (specialFor): a bomb
-    // (len >= 5) beats a line (len === 4); the tie rule is scan order.
-    const rank = (sp) => (specialFor(sp.len) === 'bomb' ? 2 : 1);
+    // Rank derives from the single len → special rule (specialFor): rainbow
+    // (len >= 6) beats bomb (len === 5) beats line (len === 4). Ties fall back
+    // to the first run in scan order (strict > keeps the original entry).
+    const rank = (sp) => {
+      const s = specialFor(sp.len);
+      return s === 'rainbow' ? 3 : s === 'bomb' ? 2 : s === 'line' ? 1 : 0;
+    };
     const best = new Map();
     for (const sp of specials) {
       const k = key(sp.r, sp.c);
@@ -253,10 +371,11 @@
         for (let t = 0; t < gemTypes; t++) {
           if (!createsMatchAt(grid, r, c, t)) allowed.push(t);
         }
-        // allowed is never empty (at most 2 types are excluded per cell), but
-        // clamp defensively rather than picking an undefined type.
+        // allowed is empty only in dense regions with gemTypes <= 4 (at most four
+        // types are excluded per cell: horizontal, vertical, two diagonal slopes).
+        // Never pick an undefined type — fall back to the lowest-index type then.
         const idx = Math.floor(randomFn() * allowed.length);
-        row.push(gem(allowed[Math.min(idx, allowed.length - 1)]));
+        row.push(gem(allowed.length ? allowed[Math.min(idx, allowed.length - 1)] : 0));
       }
     }
     if (hasPossibleMove(grid, size)) return grid;
@@ -264,15 +383,29 @@
   }
 
   // ---- Fallback board ----
-  // Deterministic, match-free with one planted legal move — the plain diagonal
-  // pattern plus a controlled trap in the bottom-left corner (verified in the
-  // test suite: 0 matches and hasPossibleMove === true, every size >= 3):
+  // Deterministic, match-free with one planted legal move — first-fit
+  // construction under the same exclusion rule as buildBoard (no straight
+  // 3-runs, no diagonal 4-runs), plus a controlled trap in the bottom-left corner:
   // bottom row cols 0..2 = 2, 2, (2+1) % gemTypes, cell below (row size-2, col 2) = 2.
   // Swapping (size-1, 2) <-> (size-2, 2) then makes bottom row cols 0..2 = 2, 2, 2.
   // NOTE: plain repeating patterns are all dead boards (no legal move) — do NOT
-  // use one as the fallback.
+  // use one as the fallback; and a pattern that is constant along a diagonal
+  // would trip the new diagonal-run detection.
   function makeFallbackBoard(size, gemTypes) {
-    const grid = makeGrid(size, (r, c) => gem((r + c) % gemTypes));
+    const grid = [];
+    for (let r = 0; r < size; r++) {
+      const row = [];
+      grid.push(row); // push first so createsMatchAt can read this row while filling it
+      for (let c = 0; c < size; c++) {
+        const allowed = [];
+        for (let t = 0; t < gemTypes; t++) {
+          if (!createsMatchAt(grid, r, c, t)) allowed.push(t);
+        }
+        // First-fit keeps the board deterministic. Degenerate cells (dense
+        // region, gemTypes <= 4) fall back to the lowest-index type.
+        row.push(gem(allowed.length ? allowed[0] : 0));
+      }
+    }
     if (size >= 3 && gemTypes >= 3) {
       const bottom = size - 1;
       grid[bottom][0] = gem(2);

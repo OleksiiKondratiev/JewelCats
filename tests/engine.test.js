@@ -81,16 +81,17 @@ console.log('findMatches — vertical');
 
 console.log('findMatches — no match returns empty set');
 {
-  // checkerboard guarantees no 3-in-a-row horizontally or vertically
-  const g = E.makeGrid(8, (r, c) => E.gem((r + c) % 2));
+  // A match-free pattern: no straight run and no diagonal run of length >= 4.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
   const { matched } = E.findMatches(g, 8);
-  eq(matched.size, 0, 'checkerboard has zero matches');
+  eq(matched.size, 0, 'match-free board has zero matches');
 }
 
 console.log('findMatches — L-shape adds both arms');
 {
   // vertical 3 at col0 rows0-2 plus horizontal 3 at row2 cols0-2
-  const g = E.makeGrid(8, (r, c) => E.gem((c + r * 3) % 6));
+  // (c + 2 * r) % 6 is a match-free base; the L cells are planted type 5.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
   g[0][0] = E.gem(5); g[1][0] = E.gem(5); g[2][0] = E.gem(5); // vertical
   g[2][1] = E.gem(5); g[2][2] = E.gem(5);                      // horizontal arm
   const { matched, specials } = E.findMatches(g, 8);
@@ -107,9 +108,79 @@ console.log('findMatches — L-shape adds both arms');
 console.log('findMatches — run of 4 yields a special (line)');
 {
   const g = E.makeGrid(8, (r, c) => E.gem((c + r * 3) % 6));
-  g[3][0] = E.gem(2); g[3][1] = E.gem(2); g[3][2] = E.gem(2); g[3][3] = E.gem(2);
+  g[3][0] = E.gem(4); g[3][1] = E.gem(4); g[3][2] = E.gem(4); g[3][3] = E.gem(4);
   const { specials } = E.findMatches(g, 8);
   assert(specials.some(s => s.spawn === 'line'), 'a length-4 run is reported as a line special');
+}
+
+// ---------- Diagonal runs and T/L junctions (FEAT-02) ----------
+console.log('findMatches — diagonal run of 4 spawns a diagonal');
+{
+  // A diagonal run of 4 (slope -1): cells (2,3),(3,2),(4,1),(5,0).
+  // The base pattern (c + 2 * r) % 6 is match-free; the run is planted type 3.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  g[2][3] = E.gem(3); g[3][2] = E.gem(3); g[4][1] = E.gem(3); g[5][0] = E.gem(3);
+  const { matched, specials } = E.findMatches(g, 8);
+  eq(specials.length, 1, 'one special for the diagonal run');
+  const sp = specials[0];
+  assert(sp.shape === 'diagonal' && sp.spawn === 'diagonal' && sp.dir === 'd-',
+    'the diagonal run spawns a diagonal gem with slope recorded');
+  assert(sp.len === 4, 'the diagonal run reports len 4');
+  assert(matched.size === 4, 'the diagonal run clears exactly its 4 cells');
+}
+
+console.log('findMatches — diagonal run of 3 is not detected (invisible to the shapes)');
+{
+  // A diagonal run of 3 — below the length-4 threshold — is not a shape.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  g[1][2] = E.gem(2); g[2][1] = E.gem(2); g[3][0] = E.gem(2);
+  const { matched, specials } = E.findMatches(g, 8);
+  eq(matched.size, 0, 'a diagonal run of 3 is not matched');
+  eq(specials.length, 0, 'a diagonal run of 3 spawns nothing');
+}
+
+console.log('findMatches — diagonal run excludes cells from straight-run detection');
+{
+  // A diagonal run of 4 overlapping a straight run of 4 on the same cells:
+  // the diagonal is detected first and claims its cells; the straight row is
+  // abandoned (not truncated) — the shared cell (3,2) is claimed by the diagonal.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  g[1][0] = E.gem(2); g[2][1] = E.gem(2); g[3][2] = E.gem(2); g[4][3] = E.gem(2); // diagonal (d+)
+  g[3][0] = E.gem(2); g[3][1] = E.gem(2); g[3][3] = E.gem(2);                    // straight row 3
+  const { matched, specials } = E.findMatches(g, 8);
+  eq(specials.length, 1, 'only the diagonal run is detected (the straight run is abandoned)');
+  assert(specials[0].shape === 'diagonal' && specials[0].spawn === 'diagonal', 'the surviving run is the diagonal');
+  assert(matched.has('3-2'), 'the shared cell is claimed by the diagonal');
+  assert(!matched.has('3-0') && !matched.has('3-1') && !matched.has('3-3'),
+    'cells of the abandoned straight run are not matched');
+}
+
+console.log('findMatches — T/L junction of 6+ distinct cells spawns a cross at the intersection');
+{
+  // H = 5 (row 3, cols 1..5) + V = 4 (col 3, rows 1..4): 8 distinct cells.
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  for (let c = 1; c <= 5; c++) g[3][c] = E.gem(4);
+  for (let r = 1; r <= 4; r++) g[r][3] = E.gem(4);
+  const { matched, specials } = E.findMatches(g, 8);
+  eq(specials.length, 1, 'the T/L junction is detected as ONE shape');
+  const sp = specials[0];
+  assert(sp.shape === 'cross' && sp.spawn === 'cross', 'the T/L junction spawns a cross gem');
+  assert(sp.len === 8, 'the cross reports len 8 (5 + 4 - 1)');
+  assert(sp.r === 3 && sp.c === 3, 'the cross spawns at the junction intersection');
+  eq(matched.size, 8, 'the T/L junction clears all 8 distinct cells');
+}
+
+console.log('findMatches — straight run of 6 spawns a rainbow at the middle cell');
+{
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  for (let c = 0; c <= 5; c++) g[3][c] = E.gem(1);
+  const { matched, specials } = E.findMatches(g, 8);
+  eq(matched.size, 6, 'the straight run clears its 6 cells');
+  eq(specials.length, 1, 'one special for the straight run of 6');
+  const sp = specials[0];
+  assert(sp.spawn === 'rainbow' && sp.shape === null && sp.dir === 'h',
+    'a pure straight run of 6 spawns a rainbow (not a shape)');
+  assert(sp.len === 6 && sp.r === 3 && sp.c === 3, 'the rainbow spawns at the run middle (len 6, middle cell (3,3))');
 }
 
 // ---------- Move validation (mirrors attemptSwap logic) ----------
@@ -220,9 +291,9 @@ console.log('BUG-002 — vertical-created blaster clears its column even when th
 
 console.log('BUG-003 — a fresh run of 4 blasts nothing and clears its 4 cells minus the birth cell');
 {
-  // Full board must be match-free: fill with a diagonal pattern (no two adjacent
-  // cells share a type), then carve a single run of 4 (row 3, cols 1..4).
-  const g = E.makeGrid(8, (r, c) => E.gem((r + c) % 6));
+  // Full board must be match-free: fill with a base pattern that yields no run
+  // of >= 3, then carve a single run of 4 (row 3, cols 1..4).
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
   for (let c = 1; c <= 4; c++) g[3][c] = E.gem(1);
   const { matched, specials } = E.findMatches(g, 8);
   assert(matched.size === 4, 'the single run of 4 is detected end to end');
@@ -244,7 +315,7 @@ console.log('BUG-003 — a fresh run of 4 blasts nothing and clears its 4 cells 
 
 console.log('BUG-003 — a fresh run of 5 blasts nothing and clears its 5 cells minus the birth cell');
 {
-  const g = E.makeGrid(8, (r, c) => E.gem((r + c) % 6));
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
   for (let c = 1; c <= 5; c++) g[3][c] = E.gem(1); // single run of 5 (row 3, cols 1..5)
   const { matched, specials } = E.findMatches(g, 8);
   assert(matched.size === 5, 'the single run of 5 is detected end to end');
@@ -263,7 +334,7 @@ console.log('BUG-003 — a fresh run of 5 blasts nothing and clears its 5 cells 
 
 console.log('BUG-003 — a pre-existing bomb in a matched run fires (blasts before placement)');
 {
-  const g = E.makeGrid(8, (r, c) => E.gem((r + c) % 6));
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
   for (let c = 1; c <= 4; c++) g[3][c] = E.gem(1);
   g[3][3] = E.gem(1, 'bomb'); // pre-existing bomb at the birth cell (run of 4)
   const { matched, specials } = E.findMatches(g, 8);
@@ -272,34 +343,78 @@ console.log('BUG-003 — a pre-existing bomb in a matched run fires (blasts befo
   assert(extra.size >= 9, 'the pre-existing bomb clears at least its 3x3 block');
 }
 
-console.log('resolveSpecials — len 5 + len 4 sharing a center: the len 5 run wins (both orientations)');
+console.log('resolveSpecials — len 5 + len 4 sharing a center: the compound shape spawns ONE cross (both orientations)');
 {
   // Orientation 1: horizontal len 5 + vertical len 4 (both centered on (3,3)).
-  const g1 = E.makeGrid(8, (r, c) => E.gem((r + 2 * c) % 6));
+  // FEAT-02: the T/L junction is detected as ONE shape — 8 distinct cells —
+  // and spawns a single cross gem at the intersection; no two-run split.
+  const g1 = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
   for (let c = 1; c <= 5; c++) g1[3][c] = E.gem(4); // horizontal len 5
   for (let r = 1; r <= 4; r++) g1[r][3] = E.gem(4); // vertical len 4
   const { specials: s1 } = E.findMatches(g1, 8);
-  const w1 = E.resolveSpecials(s1).find((sp) => sp.r === 3 && sp.c === 3);
-  assert(w1 && w1.len === 5 && w1.dir === 'h', 'horizontal len 5 beats vertical len 4');
+  eq(s1.length, 1, 'horizontal len 5 + vertical len 4 is detected as ONE special');
+  const w1 = s1[0];
+  assert(w1.shape === 'cross' && w1.spawn === 'cross', 'the compound shape spawns a cross');
+  assert(w1.len === 8 && w1.r === 3 && w1.c === 3, 'the cross spawns at the intersection, len 8 (5 + 4 - 1)');
 }
 {
-  // Orientation 2: vertical len 5 + horizontal len 4.
-  const g2 = E.makeGrid(8, (r, c) => E.gem((r + 2 * c) % 6));
-  for (let c = 1; c <= 4; c++) g2[3][c] = E.gem(4); // horizontal len 4
+  // Orientation 2: vertical len 5 + horizontal len 4 (intersection at the left
+  // end of the horizontal arm). Same contract: ONE cross, len 8.
+  const g2 = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
   for (let r = 1; r <= 5; r++) g2[r][3] = E.gem(4); // vertical len 5
+  for (let c = 3; c <= 6; c++) g2[3][c] = E.gem(4); // horizontal len 4
   const { specials: s2 } = E.findMatches(g2, 8);
-  const w2 = E.resolveSpecials(s2).find((sp) => sp.r === 3 && sp.c === 3);
-  assert(w2 && w2.len === 5 && w2.dir === 'v', 'vertical len 5 beats horizontal len 4');
+  eq(s2.length, 1, 'vertical len 5 + horizontal len 4 is detected as ONE special');
+  const w2 = s2[0];
+  assert(w2.shape === 'cross' && w2.spawn === 'cross', 'the compound shape spawns a cross');
+  assert(w2.len === 8 && w2.r === 3 && w2.c === 3, 'the cross spawns at the intersection, len 8 (5 + 4 - 1)');
 }
 
-console.log('resolveSpecials — len 4 + len 4 sharing a center: the horizontal run wins the tie (documented rule)');
+console.log('resolveSpecials — len 4 + len 4 sharing a center: the compound shape spawns ONE cross');
 {
-  const g = E.makeGrid(8, (r, c) => E.gem((r + 2 * c) % 6));
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
   for (let c = 1; c <= 4; c++) g[3][c] = E.gem(4); // horizontal len 4
   for (let r = 1; r <= 4; r++) g[r][3] = E.gem(4); // vertical len 4
   const { specials } = E.findMatches(g, 8);
-  const w = E.resolveSpecials(specials).find((sp) => sp.r === 3 && sp.c === 3);
-  assert(w && w.len === 4 && w.dir === 'h', 'the horizontal run wins the tie');
+  eq(specials.length, 1, 'horizontal len 4 + vertical len 4 is detected as ONE special');
+  const w = specials[0];
+  assert(w.shape === 'cross' && w.spawn === 'cross', 'the compound shape spawns a cross');
+  assert(w.len === 7 && w.r === 3 && w.c === 3, 'the cross spawns at the intersection, len 7 (4 + 4 - 1)');
+}
+
+console.log('resolveSpecials — the safety net dedupes two entries sharing a birth cell (bomb wins)');
+{
+  // Hand-built (unreachable from real boards since FEAT-02): two spawn-bearing
+  // entries sharing a birth cell — the higher-rank entry (bomb) wins.
+  const fake = [
+    { shape: null, r: 3, c: 3, type: 4, len: 4, dir: 'h', spawn: 'line' },
+    { shape: null, r: 3, c: 3, type: 4, len: 5, dir: 'v', spawn: 'bomb' },
+  ];
+  const out = E.resolveSpecials(fake);
+  eq(out.length, 1, 'two entries sharing a birth cell dedupe to one');
+  assert(out[0].spawn === 'bomb' && out[0].len === 5, 'the higher-rank entry wins the tie');
+}
+
+console.log('resolveSpecials — full rank order: rainbow > bomb > line; ties keep the first run');
+{
+  // Hand-built (unreachable from real boards): three entries sharing a birth
+  // cell — the strongest special wins; a same-rank tie keeps the first run.
+  const fake = [
+    { shape: null, r: 2, c: 2, type: 4, len: 4, dir: 'h', spawn: 'line' },
+    { shape: null, r: 2, c: 2, type: 4, len: 6, dir: 'v', spawn: 'rainbow' },
+    { shape: null, r: 2, c: 2, type: 4, len: 5, dir: 'h', spawn: 'bomb' },
+  ];
+  const out = E.resolveSpecials(fake);
+  eq(out.length, 1, 'three entries sharing a birth cell dedupe to one');
+  assert(out[0].spawn === 'rainbow' && out[0].len === 6, 'rainbow beats bomb and line');
+
+  const tie = [
+    { shape: null, r: 2, c: 2, type: 4, len: 5, dir: 'h', spawn: 'bomb' },
+    { shape: null, r: 2, c: 2, type: 4, len: 5, dir: 'v', spawn: 'bomb' },
+  ];
+  const tieOut = E.resolveSpecials(tie);
+  eq(tieOut.length, 1, 'two same-rank entries sharing a birth cell dedupe to one');
+  assert(tieOut[0].dir === 'h', 'a tie keeps the first run in scan order');
 }
 
 console.log('collectSpecialClears — bomb clears a 3x3 area');
@@ -374,15 +489,18 @@ console.log('specials — new special is not destroyed by its own match');
 // ---------- Possible move detection ----------
 console.log('hasPossibleMove — positive and negative cases');
 {
-  // Positive: a checkerboard is playable — one swap of two diagonally adjacent
-  // cells produces a run of 3 (verified by engine sweep).
-  const g = E.makeGrid(8, (r, c) => E.gem((r + c) % 2));
-  eq(E.hasPossibleMove(g, 8), true, 'checkerboard (playable) returns true');
+  // Positive: a match-free board with one legal move — one swap of
+  // (3,3) <-> (2,3) creates a horizontal run of 3 at row 3 cols 1..3
+  // (verified by the engine: the board is match-free until the swap).
+  const g = E.makeGrid(8, (r, c) => E.gem((c + 2 * r) % 6));
+  g[3][1] = E.gem(2); g[3][2] = E.gem(2); g[3][3] = E.gem(3); g[2][3] = E.gem(2);
+  eq(E.findMatches(g, 8).matched.size, 0, 'precondition: the board is match-free');
+  eq(E.hasPossibleMove(g, 8), true, 'a match-free board with one legal move returns true');
 
-  // Negative: a plain diagonal is a dead board — no swap helps (verified by
-  // engine sweep: all 7 diagonal patterns x both parities returned false).
-  const g2 = E.makeGrid(8, (r, c) => E.gem(((c - r) % 6 + 6) % 6));
-  eq(E.hasPossibleMove(g2, 8), false, 'plain diagonal (dead board) returns false');
+  // Negative: a match-free base with no legal move — verified by the engine
+  // sweep (0 matches and no swap produces a run).
+  const g2 = E.makeGrid(8, (r, c) => E.gem((r + 2 * c) % 6));
+  eq(E.hasPossibleMove(g2, 8), false, 'a dead board returns false');
 
   // Negative: an empty board has no moves — returns false without throwing
   // (findMatches guards null cells with `grid[r][c] && ...`).
