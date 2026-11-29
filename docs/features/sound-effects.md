@@ -5,18 +5,18 @@
 | ID | FEAT-04 |
 | Item | #4 — sound effects on key game events |
 | Status | Implemented |
-| Component | `game.js` (new `sfx` module), `index.html` (no markup changes — no new elements) |
-| Affected lines | `game.js:313-339` (attemptSwap — invalid), `game.js:342-427` (resolveBoard — match/chain/blast), `game.js:233-246` (endGame) |
+| Component | `game.js` (new `sfx` module), `index.html` (no new elements — the sound-effects label mentions the move sound) |
+| Affected lines | `game.js` (sfx module; `attemptSwap` — move/invalid; `resolveBoard` — match/chain/blast; `endGame`) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) — no automated coverage for DOM/audio-bound features |
 
 ## Symptom (what today does)
 
-The game has no audio channel at all. No sound plays on a match, an invalid swap, a special
-blast, a chain or the game-over screen.
+The game has no audio channel at all. No sound plays on a move, a match, an invalid swap, a
+special blast, a chain or the game-over screen.
 
 ## Goal
 
-Add five procedurally-synthesized sounds (match pop, invalid swap, special blast, chain
+Add six procedurally-synthesized sounds (movement, match pop, invalid swap, special blast, chain
 chime, game over) via the Web Audio API — zero dependencies, zero external assets.
 
 ## Planned actions
@@ -26,10 +26,13 @@ chime, game over) via the Web Audio API — zero dependencies, zero external ass
    oscillators + gain envelopes (no samples).
    - `sfx.match(chain)` — short blip (square/triangle osc, ~80ms), pitch rises slightly with
      chain depth (`base * (1 + chain * 0.08)`).
+   - `sfx.move()` — soft swish (low-volume noise + short upward triangle sweep, ~90ms);
+     plays on every user swap in `attemptSwap` (tap and swipe paths alike), right when the
+     gems physically move.
    - `sfx.invalid()` — low thud (sine osc, ~120ms, fast pitch-down envelope).
    - `sfx.blast(type)` — noise burst (buffer source of white noise) + downward sweep (sawtooth
-     osc, ~200ms). Volume and envelope vary slightly by special type (bomb is loudest;
-     cross/diagonal middle; line/rainbow softer).
+     osc, ~200ms), one gain per special type: bomb loudest (1.0); cross/diagonal middle (0.75);
+     line/rainbow softer (0.6); unknown types fall back to the middle gain.
    - `sfx.chain(n)` — bright arpeggio (triangle osc, 3–4 notes, ~150ms); played when chain ≥ 1
      (i.e., a chained cascade after the first move).
    - `sfx.gameOver()` — descending two-note phrase (sine osc, ~400ms).
@@ -40,14 +43,16 @@ chime, game over) via the Web Audio API — zero dependencies, zero external ass
    Options menu (FEAT-07). The toggle is independent of the background-music toggle and the
    unified mute (FEAT-08).
 4. **Calls**:
-   - `sfx.invalid()` — in `attemptSwap` when `matches.matched.size === 0` (game.js:322).
-   - `sfx.match(chain)` — in `resolveBoard` after the `clearAll` set is computed (game.js:395),
+   - `sfx.move()` — in `attemptSwap` on every user swap (tap and swipe paths), right when
+     the gems physically move (before the validity check).
+   - `sfx.invalid()` — in `attemptSwap` when `matches.matched.size === 0`.
+   - `sfx.match(chain)` — in `resolveBoard` after the `clearAll` set is computed (game.js:851),
      once per cascade.
-   - `sfx.blast(type)` — in `resolveBoard` when a special gem is part of `matched` (game.js:366,
+   - `sfx.blast(type)` — in `resolveBoard` when a special gem is part of `matched` (game.js:801,
      the blast pass); one blast sound per special detonated.
    - `sfx.chain(n)` — in `resolveBoard` when `chain >= 1` (chained cascade after the first
      move).
-   - `sfx.gameOver()` — in `endGame` (game.js:233).
+   - `sfx.gameOver()` — in `endGame` (game.js:660).
 
 ## Exact contract
 
@@ -71,9 +76,10 @@ chime, game over) via the Web Audio API — zero dependencies, zero external ass
 ## Validation gate
 
 - Automated browser pass (`node scripts/browser-pass.js`):
+  - Movement swish on every user swap (tap and swipe paths).
   - Match pop plays on every cascade (chain ≥ 1 plays the chime additionally).
   - Invalid swap thud on a no-match swap.
-  - Blast sound (loud) on a bomb detonation; quieter sounds on line/cross/diagonal/rainbow.
+  - Blast sound on every detonating special — bomb loudest; cross/diagonal middle; line/rainbow softer.
   - Game-over phrase on the game-over overlay.
   - Toggling the Sound effects switch in Options (FEAT-07) silences all sounds; un-toggling
     resumes them.

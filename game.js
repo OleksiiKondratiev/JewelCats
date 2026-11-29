@@ -214,17 +214,26 @@
         const base = 520;
         tone({ freq: base * (1 + chain * 0.08), type: 'triangle', duration: 0.08, volume: 0.25 });
       },
+      // Movement — soft swish played when the user swaps two gems (attemptSwap,
+      // both the tap path and the swipe path). Short and low so it never masks
+      // the match pop or the invalid thud.
+      move() {
+        noise({ duration: 0.07, volume: 0.12 });
+        tone({ freq: 300, type: 'triangle', slideTo: 430, duration: 0.09, volume: 0.16, attack: 0.005 });
+      },
       // Invalid swap — low thud, fast pitch-down envelope.
       invalid() {
         tone({ freq: 180, type: 'sine', slideTo: 90, duration: 0.12, volume: 0.3 });
       },
-      // Special blast — noise burst + downward sawtooth sweep. Bomb is loudest;
-      // line / cross / diagonal / rainbow softer. Unknown types use a middle gain.
+      // Special blast — noise burst + downward sawtooth sweep. Every special
+      // type gets its own gain (bomb loudest; cross/diagonal middle; line/
+      // rainbow softer); an unrecognized type falls back to the middle gain.
       blast(type) {
         const loudness = type === 'bomb' ? 1.0
           : (type === 'line' ? 0.6
             : (type === 'cross' || type === 'diagonal' ? 0.75
-              : 0.75));   // unknown specials get the middle gain
+              : (type === 'rainbow' ? 0.6
+                : 0.75)));   // unknown specials get the middle gain
         noise({ duration: 0.18, volume: 0.30 * loudness });
         tone({ freq: 320, type: 'sawtooth', slideTo: 80, duration: 0.2, volume: 0.22 * loudness });
       },
@@ -728,6 +737,7 @@
     busy = true;
 
     swap(r1, c1, r2, c2);
+    sfx.move();                    // FEAT-04: soft swish on every user swap
     refreshGem(r1, c1);
     refreshGem(r2, c2);
 
@@ -1060,9 +1070,13 @@
     muteAllToggle.checked = muteAll;
   }
 
-  // Close via the button inside each panel or via the Esc key.
+  // Close via the button inside each panel, via the Esc key, or by clicking the
+  // dark backdrop outside the panel — a reliable exit at any viewport.
   optionsCloseBtn.addEventListener('click', () => closeMenu());
   helpCloseBtn.addEventListener('click', () => closeMenu());
+  menuOverlay.addEventListener('click', (e) => {
+    if (e.target === menuOverlay) closeMenu();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && menuOpen) closeMenu();
   });

@@ -153,6 +153,17 @@
         max-width: 420px;
         grid-template-columns: 1fr 1fr 1fr;
       }
+
+      /* Narrow screens squeeze the board area to a sliver, so a board-scoped
+         overlay can't hold the menu — make the modal full-viewport instead.
+         Specificity beats the plain .menu-overlay rule below (same-origin rule
+         order), so the fixed positioning wins. */
+      .app .menu-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        border-radius: 0;
+      }
     }
 
     .title {
@@ -749,6 +760,8 @@
       flex-direction: column;
       gap: 12px;
       padding: 18px;
+      /* Room for the sticky ✕ Close button so the last row is never hidden behind it. */
+      padding-bottom: 52px;
       background: rgba(20, 10, 42, 0.95);
       border: 2px solid var(--neon-purple);
       border-radius: 16px;
@@ -870,6 +883,16 @@
       box-shadow: 0 0 18px rgba(77, 208, 255, 0.55);
     }
 
+    /* Keep the exit button pinned to the bottom of the panel's visible area so it
+       stays reachable even when the panel scrolls (narrow / tall panels). */
+    #options-close-btn,
+    #help-close-btn {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      background: rgba(30, 15, 60, 0.95);
+    }
+
     /* Universal hide helper */
     .hidden {
       display: none !important;
@@ -953,7 +976,7 @@
             </label>
             <label class="option-row" for="sound-toggle">
               <input type="checkbox" id="sound-toggle" checked />
-              <span>🔊 Sound effects <small>(match / blast / chain / game over)</small></span>
+              <span>🔊 Sound effects <small>(move / match / blast / chain / game over)</small></span>
             </label>
             <label class="option-row" for="music-toggle">
               <input type="checkbox" id="music-toggle" checked />
