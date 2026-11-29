@@ -6,25 +6,25 @@ engine/game code. FEAT-01 and FEAT-02 have shipped (2026-11-28); the rest are pl
 
 ## Board
 
-| ID | Title | Item | Status | Component | Validation |
-|----|----|------|--------|-----------|------------|
-| [FEAT-01](visual-match-effects.md) | Visual / feedback effects on matches | #1 | **Implemented** | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-02](matching-types.md) | Richer matching types (diagonal + T/L) | #2 | **Implemented** | `engine.js`, `game.js` | Unit suite + `repro.js` |
-| [FEAT-03](special-gems.md) | New special-gem mechanics (cross / diagonal / rainbow) | #3 | **Implemented** | `engine.js`, `game.js` | Unit suite + `repro.js` |
-| [FEAT-04](sound-effects.md) | Procedural sound effects (Web Audio) | #4 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-05](background-music.md) | Procedural background music (Web Audio) | #5 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-06](timer-toggle.md) | Timer on/off toggle (live) | #6 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-07](options-help.md) | Separate Options & Help menus + screen layout | Menu addition | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-08](other-improvements.md) | High score, unified mute, score-to-beat stages | #8 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-09](combined-start-button.md) | One combined Start/Pause/New-Game button (footer) | #2 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-10](options-persistence.md) | Options persist across games; timer no longer reset on new game | #3 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-11](mute-all-sync.md) | Mute-all untoggles Sound + Music (both ways) | #4 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-12](options-descriptions.md) | Better Options descriptions, no () parentheticals | #5 | Open | `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-13](stages-are-new-game.md) | Stages start as the new game (HUD shows Stage 1) | #8 | Open | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-14](music-theme.md) | More fun background music (jewel blast / cats theme) | #9 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-15](sfx-richer.md) | Richer sound effects (jewel blast / cats theme) | #10 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-16](max-moves-slider.md) | Max-moves slider in Options (10/20/40/off) | #11 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
-| [FEAT-17](help-pictures.md) | Help menu with proper pictures | #12 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) |
+| ID | Title | Item | Status | Component | Validation | GitHub |
+|----|----|------|--------|-----------|------------|--------|
+| [FEAT-01](visual-match-effects.md) | Visual / feedback effects on matches | #1 | **Implemented** | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-02](matching-types.md) | Richer matching types (diagonal + T/L) | #2 | **Implemented** | `engine.js`, `game.js` | Unit suite + `repro.js` | — |
+| [FEAT-03](special-gems.md) | New special-gem mechanics (cross / diagonal / rainbow) | #3 | **Implemented** | `engine.js`, `game.js` | Unit suite + `repro.js` | — |
+| [FEAT-04](sound-effects.md) | Procedural sound effects (Web Audio) | #4 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-05](background-music.md) | Procedural background music (Web Audio) | #5 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-06](timer-toggle.md) | Timer on/off toggle (live) | #6 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-07](options-help.md) | Separate Options & Help menus + screen layout | Menu addition | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-08](other-improvements.md) | High score, unified mute, score-to-beat stages | #8 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-09](combined-start-button.md) | One combined Start/Pause/New-Game button (footer) | #2 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#32](https://github.com/OleksiiKondratiev/JewelCats/issues/32) |
+| [FEAT-10](options-persistence.md) | Options persist across games; timer no longer reset on new game | #3 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#24](https://github.com/OleksiiKondratiev/JewelCats/issues/24) |
+| [FEAT-11](mute-all-sync.md) | Mute-all untoggles Sound + Music (both ways) | #4 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#26](https://github.com/OleksiiKondratiev/JewelCats/issues/26) |
+| [FEAT-12](options-descriptions.md) | Better Options descriptions, no () parentheticals | #5 | Open | `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | [#33](https://github.com/OleksiiKondratiev/JewelCats/issues/33) |
+| [FEAT-13](stages-are-new-game.md) | Stages start as the new game (HUD shows Stage 1) | #8 | Open | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | [#25](https://github.com/OleksiiKondratiev/JewelCats/issues/25) |
+| [FEAT-14](music-theme.md) | More fun background music (jewel blast / cats theme) | #9 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#28](https://github.com/OleksiiKondratiev/JewelCats/issues/28) |
+| [FEAT-15](sfx-richer.md) | Richer sound effects (jewel blast / cats theme) | #10 | Open | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#34](https://github.com/OleksiiKondratiev/JewelCats/issues/34) |
+| [FEAT-16](max-moves-slider.md) | Max-moves slider in Options (10/20/40/off) | #11 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#35](https://github.com/OleksiiKondratiev/JewelCats/issues/35) |
+| [FEAT-17](help-pictures.md) | Help menu with proper pictures | #12 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#27](https://github.com/OleksiiKondratiev/JewelCats/issues/27) |
 
 ## How to use
 
