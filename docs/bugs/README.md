@@ -43,7 +43,7 @@ the source of truth for the full write-up; the issue carries the same content pl
 | [BUG-015](BUG-015-grill-me-delegates-to-missing-skill.md) | `grill-me` delegates to a `grilling` skill that does not exist — the skill is a no-op | Low | Agent tooling | Fixed | file content + skill registry | [#15](https://github.com/OleksiiKondratiev/JewelCats/issues/15) |
 | [BUG-016](BUG-016-menu-close-overlap.md) | Reset high-score button and sticky Close button overlap in the Options panel | Medium | UX | Fixed (01b9441) | manual + browser pass | [#29](https://github.com/OleksiiKondratiev/JewelCats/issues/29) |
 | [BUG-017](BUG-017-remove-option-note.md) | Remove the "High score persists…" option note | Low | UX | Fixed (714324c) | manual | [#30](https://github.com/OleksiiKondratiev/JewelCats/issues/30) |
-| [BUG-018](BUG-018-diagonal-symbol-flip.md) | Diagonal symbol slopes flipped — `.d-plus` says "/" but blasts "\"" | Medium | UX | Open | manual + browser pass | [#31](https://github.com/OleksiiKondratiev/JewelCats/issues/31) |
+| [BUG-018](BUG-018-diagonal-symbol-flip.md) | Diagonal symbol slopes flipped — `.d-plus` says "/" but blasts "\"" | Medium | UX | Fixed (48fe7b6) | manual + browser pass | [#31](https://github.com/OleksiiKondratiev/JewelCats/issues/31) |
 
 ## Suggested fix order
 

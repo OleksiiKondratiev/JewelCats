@@ -5,7 +5,7 @@
 | ID | BUG-018 |
 | Severity | Medium |
 | Type | UX |
-| Status | Open |
+| Status | Fixed (48fe7b6) |
 | Component | `index.html` (`.d-plus`, `.d-minus`) |
 | Affected lines | `index.html:380-420` (diagonal CSS) |
 | Repro | manual — spawn a diagonal special and inspect the slope bar |
