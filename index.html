@@ -770,6 +770,14 @@
           <div class="label">Time</div>
           <div class="value" id="timer">60</div>
         </div>
+        <div class="stat">
+          <div class="label">High</div>
+          <div class="value" id="high-score">0</div>
+        </div>
+        <div class="stat">
+          <div class="label">Stage</div>
+          <div class="value" id="stage">—</div>
+        </div>
       </div>
 
       <div class="footer">
@@ -813,8 +821,13 @@
               <input type="checkbox" id="music-toggle" checked />
               <span>🎵 Background music <small>(chiptune loop — on/off)</small></span>
             </label>
+            <label class="option-row" for="mute-all-toggle">
+              <input type="checkbox" id="mute-all-toggle" />
+              <span>🔇 Mute all <small>(sound + music — on/off)</small></span>
+            </label>
+            <button class="menu-close" id="reset-high-score-btn" type="button">🗑 Reset high score</button>
             <div class="option-note">
-              <strong>Mute all</strong> + <strong>Reset high score</strong> → FEAT-08
+              <strong>High score</strong> persists across games in localStorage; <strong>Stage</strong> tracks score-to-beat bonuses.
             </div>
             <button class="menu-close" id="options-close-btn">✕ Close</button>
           </div>

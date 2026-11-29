@@ -20,6 +20,22 @@
   const MATCH_BASE = 60;          // points per cell removed
   const CHAIN_BONUS = 25;         // percent per chain level multiplier step
 
+  // ---- High-score persistence (FEAT-08) ----
+  // Single localStorage key; read on boot, written in endGame. Null-safe —
+  // private-browsing / disabled storage falls back to 0 and never persists.
+  const HIGH_SCORE_KEY = 'jewelcats.highscore';
+
+  // ---- Score-to-beat stage ladder (FEAT-08) ----
+  // Tunable in one place (not in engine.js — a game-state concern, not a rule).
+  // Each stage awards a bonus on top of the matched score; the final stage ends
+  // the run with "🎉 You won!".
+  const STAGE_LADDER = [
+    { threshold: 3000, bonus: 500 },
+    { threshold: 6000, bonus: 750 },
+    { threshold: 10000, bonus: 1000 },
+    { threshold: 15000, bonus: 1500 }
+  ];
+
   const CAT_IMAGES = [
     '1_red_cat.png',
     '1_yellow_cat.png',
@@ -51,6 +67,10 @@
   const timerToggle = document.getElementById('timer-toggle');
   const soundToggle = document.getElementById('sound-toggle');
   const musicToggle = document.getElementById('music-toggle');
+  const muteAllToggle = document.getElementById('mute-all-toggle');
+  const resetHighScoreBtn = document.getElementById('reset-high-score-btn');
+  const highScoreEl = document.getElementById('high-score');
+  const stageEl = document.getElementById('stage');
 
   // ---- State ----
   let grid = [];                 // grid[row][col] = gem object | null
@@ -73,6 +93,30 @@
   // Live timer toggle (FEAT-06): when off the clock freezes, shows ∞ and never
   // ends the run on timeout. Per-run only — reset to true on each startGame.
   let timerEnabled = true;
+  // High score (FEAT-08): lifetime record — read on boot, written in endGame,
+  // NOT reset on a new game (only via the Options reset button).
+  let highScore = loadHighScore();
+  // Unified mute (FEAT-08): silences both audio channels (sound + music) at once.
+  // Per-run only — reset to false on each startGame. The individual toggles are
+  // untouched and honored again when the mute is turned off.
+  let muteAll = false;
+  // Score-to-beat stage ladder (FEAT-08): 0 = not started; 1..4 = stages reached.
+  // Per-run only — reset to 0 on each startGame.
+  let stageIndex = 0;
+
+  // ---- High-score persistence (FEAT-08) ----
+  // Read on boot; written in endGame. Null-safe — private browsing / disabled
+  // storage falls back to 0 and never persists.
+  function loadHighScore() {
+    try {
+      const raw = localStorage.getItem(HIGH_SCORE_KEY);
+      const n = raw === null ? 0 : parseInt(raw, 10);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    } catch (e) { return 0; }
+  }
+  function saveHighScore() {
+    try { localStorage.setItem(HIGH_SCORE_KEY, String(highScore)); } catch (e) { /* no persistence */ }
+  }
 
   // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb', dir: null | 'h' | 'v', id }
   // `dir` records the orientation a line gem was created with ('h' = clears its row,
@@ -107,8 +151,12 @@
   // (before the first Start, after a hard reload, or in a non-browser context).
   const sfx = (() => {
     let enabled = true;
+    let muted = false;
 
-    function ensure() { return audioCtx.ensure(); }
+    function ensure() {
+      if (muted) return null;              // unified mute (FEAT-08) — silence everything
+      return audioCtx.ensure();
+    }
 
     function tone(opts) {
       const c = ensure();
@@ -155,6 +203,8 @@
       unlock() { audioCtx.ensure(); },
       setEnabled(v) { enabled = v; },
       isEnabled() { return enabled; },
+      setMuted(v) { muted = v; },   // FEAT-08: unified mute — silences every channel
+      isMuted() { return muted; },
       // Match pop — short blip, pitch rises slightly with chain depth.
       match(chain) {
         const base = 520;
@@ -198,6 +248,7 @@
   // `enabled` resets to true on each new startGame (per-run, not persisted).
   const music = (() => {
     let enabled = true;
+    let muted = false;
     let playing = false;
     let step = 0;
     let timeoutId = null;
@@ -215,6 +266,7 @@
     const BASS = [110.00, 130.81, 98.00, 146.83];
 
     function playNote(freq, type, duration, volume) {
+      if (muted) return;   // unified mute (FEAT-08) — silence everything
       const c = audioCtx.ensure();
       if (!c || !enabled) return;
       const t0 = c.currentTime;
@@ -231,6 +283,7 @@
 
     function scheduleStep() {
       if (!playing) return;
+      if (muted) { playing = false; return; }   // unified mute — suspend the loop
       const c = audioCtx.ensure();
       if (!c || !enabled) { playing = false; return; }   // bail — context dead or muted
       const i = step % STEPS;
@@ -247,9 +300,14 @@
     return {
       setEnabled(v) { enabled = v; },
       isEnabled() { return enabled; },
+      setMuted(v) {
+        muted = v;
+        if (v) pause();   // silence immediately — suspend the loop
+      },
+      isMuted() { return muted; },
       start() {
         if (playing) return;
-        if (!enabled) return;
+        if (!enabled || muted) return;
         const c = audioCtx.ensure();
         if (!c) return;                       // context not born yet (pre-Start)
         playing = true;
@@ -262,7 +320,7 @@
       },
       resume() {
         if (playing) return;
-        if (!enabled) return;
+        if (!enabled || muted) return;
         const c = audioCtx.ensure();
         if (!c) return;
         playing = true;
@@ -360,6 +418,11 @@
     timerToggle.checked = true;
     music.setEnabled(true);       // per-run toggle — resets on every new game (FEAT-05)
     musicToggle.checked = true;
+    muteAll = false;              // per-run toggle — resets on every new game (FEAT-08)
+    muteAllToggle.checked = false;
+    sfx.setMuted(false);
+    music.setMuted(false);
+    stageIndex = 0;               // per-run ladder — resets on every new game (FEAT-08)
     score = 0;
     moves = START_MOVES;
     timeLeft = START_TIME;
@@ -521,6 +584,8 @@
     scoreEl.textContent = score;
     movesEl.textContent = moves;
     timerEl.textContent = timerEnabled ? timeLeft : '∞';
+    highScoreEl.textContent = highScore;
+    stageEl.textContent = stageIndex === 0 ? '—' : `${stageIndex} / ${STAGE_LADDER.length}`;
   }
 
   function endGame(title) {
@@ -531,6 +596,7 @@
     clearInterval(timerId);
     busy = true;
     deselect();
+    saveHighScore();                // FEAT-08: persist the lifetime high score
     sfx.gameOver();                // FEAT-04: descending phrase on run end
     music.stop();                 // FEAT-05: cancel the loop entirely on run end
     ovTitle.textContent = title;
@@ -698,12 +764,17 @@
     // popup shows the exact value added to score (never a different number).
     const gained = E.scoreFor(clearAll.size, chain, MATCH_BASE, CHAIN_BONUS);
     score += gained;
+    if (score > highScore) highScore = score;   // FEAT-08: live high-score update
     updateHud();
     showPopup(`+${gained}${chain > 0 ? `  x${chain + 1}` : ''}`);
 
     // FEAT-04: match pop on every cascade; chain chime layered on chained cascades.
     sfx.match(chain);
     if (chain >= 1) sfx.chain(chain);
+
+    // FEAT-08: stage ladder — awards bonuses and ends the run on the final stage.
+    // Returns true when the run ended; the caller bails out of the cascade.
+    if (checkStages()) return;
 
     // Animate pop on the cells that will actually be cleared.
     clearAll.forEach((k) => {
@@ -732,6 +803,27 @@
         resolveBoard(chain + 1);
       }, 300);
     }, 240);
+  }
+
+  // ---- Score-to-beat stages (FEAT-08) ----
+  // Walks the ladder from stageIndex up while the score clears the threshold.
+  // Each reached stage awards its bonus on top of the matched score; the final
+  // stage ends the run synchronously with "🎉 You won!" — endGame is idempotent,
+  // so the win wins over any pending moves-exhaustion / timeout endGame.
+  // Returns true when the run ended (caller must bail out of the cascade).
+  function checkStages() {
+    while (stageIndex < STAGE_LADDER.length && score >= STAGE_LADDER[stageIndex].threshold) {
+      const stage = STAGE_LADDER[stageIndex];
+      stageIndex++;
+      score += stage.bonus;
+      updateHud();
+      showPopup(`✨ Stage ${stageIndex} complete! +${stage.bonus}`);
+      if (stageIndex === STAGE_LADDER.length) {
+        endGame('🎉 You won!');
+        return true;
+      }
+    }
+    return false;
   }
 
   // ---- Gravity ----
@@ -843,23 +935,39 @@
   });
 
   // Music toggle (FEAT-05): flips the background-music loop on/off. Resets to
-  // enabled on each new game (per-run). On: resume from the current step; off:
-  // suspend the loop. Independent of the sound-effect toggle (FEAT-04).
+  // enabled on each new game (per-run). On: the loop re-arms via the menu-close /
+  // resume path (resumeGame -> music.resume()); off: suspend immediately.
+  // Independent of the sound-effect toggle (FEAT-04).
   musicToggle.addEventListener('change', () => {
     music.setEnabled(musicToggle.checked);
-    if (musicToggle.checked) {
-      music.resume();                      // re-arm the loop from the current step
-    } else {
-      music.pause();                        // suspend the loop
-    }
+    if (!musicToggle.checked) music.pause();
   });
 
-  // Opening the Options menu reflects the current state — the timer/music toggles
-  // are reset per-run in startGame, the sound toggle persists across runs.
+  // Unified mute (FEAT-08): silences both channels at once. The individual toggles
+  // (sound/music) are untouched and honored again when the mute is turned off.
+  // Per-run only — reset to false on each startGame.
+  muteAllToggle.addEventListener('change', () => {
+    muteAll = muteAllToggle.checked;
+    sfx.setMuted(muteAll);
+    music.setMuted(muteAll);
+  });
+
+  // Reset high score (FEAT-08): clears the persisted record and the display.
+  resetHighScoreBtn.addEventListener('click', () => {
+    if (!confirm('Reset the high score to 0?')) return;
+    try { localStorage.removeItem(HIGH_SCORE_KEY); } catch (e) { /* no persistence */ }
+    highScore = 0;
+    updateHud();
+  });
+
+  // Opening the Options menu reflects the current state — the timer/music/mute/stage
+  // toggles are reset per-run in startGame, the sound toggle and the high score
+  // persist across runs.
   function syncTimerToggle() {
     timerToggle.checked = timerEnabled;
     soundToggle.checked = sfx.isEnabled();
     musicToggle.checked = music.isEnabled();
+    muteAllToggle.checked = muteAll;
   }
 
   // Close via the button inside each panel or via the Esc key.

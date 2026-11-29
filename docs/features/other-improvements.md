@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-08 |
 | Item | #8 — other improvements |
-| Status | Planned |
+| Status | Implemented |
 | Component | `game.js` (state, `updateHud`, `endGame`), `index.html` (HUD + panel markup) |
 | Affected lines | `game.js:45-56` (state), `game.js:227-231` (updateHud), `game.js:233-246` (endGame), `index.html:567-580` (HUD markup) |
 | Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM-bound features |
