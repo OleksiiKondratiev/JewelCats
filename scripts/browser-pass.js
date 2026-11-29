@@ -170,7 +170,7 @@ async function main() {
   const cdp = new Cdp(pageTarget.webSocketDebuggerUrl);
   await cdp.ready();
   cdp.onEvent = (msg) => {
-    if (msg.method === 'Runtime.exceptionThrown') exceptions.push(msg.params?.exceptionDetails?.text || 'exception');
+    if (msg.method === 'Runtime.exceptionThrown') exceptions.push(msg.params?.exceptionDetails?.exception?.description || msg.params?.exceptionDetails?.text || 'exception');
     else if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
       const text = (msg.params.args || []).map((a) => a.value ?? a.description ?? '').join(' ').trim();
       if (text) consoleErrors.push(text);

@@ -309,12 +309,17 @@
       }, STEP_MS);
     }
 
+    function suspendLoop() {
+      playing = false;
+      if (timeoutId !== null) { clearTimeout(timeoutId); timeoutId = null; }
+    }
+
     return {
       setEnabled(v) { enabled = v; },
       isEnabled() { return enabled; },
       setMuted(v) {
         muted = v;
-        if (v) pause();   // silence immediately — suspend the loop
+        if (v) suspendLoop();   // silence immediately — suspend the loop
       },
       isMuted() { return muted; },
       start() {
@@ -325,11 +330,7 @@
         playing = true;
         scheduleStep();
       },
-      pause() {
-        if (!playing) return;
-        playing = false;
-        if (timeoutId !== null) { clearTimeout(timeoutId); timeoutId = null; }
-      },
+      pause() { suspendLoop(); },
       resume() {
         if (playing) return;
         if (!enabled || muted) return;
@@ -338,10 +339,7 @@
         playing = true;
         scheduleStep();
       },
-      stop() {
-        playing = false;
-        if (timeoutId !== null) { clearTimeout(timeoutId); timeoutId = null; }
-      }
+      stop() { suspendLoop(); }
     };
   })();
 
