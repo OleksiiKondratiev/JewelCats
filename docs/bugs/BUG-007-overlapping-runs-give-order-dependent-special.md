@@ -53,9 +53,9 @@ order-dependent split can no longer reach `resolveSpecials()` from a real board.
   by a shape are skipped in the straight pass.
 
 `resolveSpecials()` stays as the dedupe safety net for hand-built specials (two spawn-bearing
-entries sharing a birth cell): the strongest special wins (rainbow > bomb > line, via
-`specialFor`); ties fall back to the first run in scan order. Under FEAT-02 this path is no
-longer reachable from a real board.
+entries sharing a birth cell): the strongest special wins (bomb > rainbow > cross/diagonal >
+line, by spawn type); ties fall back to the first run in scan order. Under FEAT-02 this path is
+not reachable from a real board.
 
 ## Acceptance criteria
 

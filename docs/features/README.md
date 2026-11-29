@@ -33,7 +33,7 @@ engine/game code. FEAT-01 and FEAT-02 have shipped (2026-11-28); the rest are pl
 ## Validation gates
 
 ```bash
-node tests/engine.test.js     # unit suite — 129 assertions today; engine changes add assertions
+node tests/engine.test.js     # unit suite — 132 assertions today; engine changes add assertions
 node docs/bugs/repro.js       # engine-level bugs — exit 1 means a documented fix regressed
 node scripts/skills-verify.js # skills pin — unrelated to features, run as a sanity check
 ```

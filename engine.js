@@ -13,8 +13,9 @@
    order-dependent two-runs-share-a-birth-cell case can no longer reach
    resolveSpecials() from a real board. resolveSpecials() stays as the
    dedupe safety net (see BUG-007): two spawn-bearing entries sharing a
-   birth cell dedupe by rank — the strongest special wins (rainbow > bomb >
-   line, via specialFor); ties fall back to the first run in scan order.
+   birth cell dedupe by rank — the strongest special wins (bomb > rainbow >
+   cross/diagonal > line, by spawn type); ties fall back to the first run in
+   scan order.
    The len → special rule for straight runs lives in exactly one place:
    specialFor() below. Shape families spawn a fixed type instead:
    diagonals spawn `diagonal`, T/L junctions spawn `cross` — the shape
@@ -313,17 +314,21 @@
   }
 
   // ---- Special resolution (BUG-007) ----
-  // Two runs can share one birth cell (a plus / T shape). The longest run
-  // wins deterministically: a run of length >= 5 awards a bomb, length === 4
-  // awards a line. Ties fall back to the first run in scan order (the
-  // horizontal one). Returns one winning special per birth cell.
+  // Two runs can share one birth cell (a plus / T shape). The strongest special
+  // wins deterministically: bomb > rainbow > cross/diagonal > line (by spawn
+  // type, the rule FEAT-03 owns). Ties fall back to the first run in scan order
+  // (the horizontal one). Returns one winning special per birth cell.
   function resolveSpecials(specials) {
-    // Rank derives from the single len → special rule (specialFor): rainbow
-    // (len >= 6) beats bomb (len === 5) beats line (len === 4). Ties fall back
-    // to the first run in scan order (strict > keeps the original entry).
+    // Rank derives from the spawn type (not the length): bomb 100, rainbow 90,
+    // cross 80, diagonal 80, line 70, anything else 10. Ties fall back to the
+    // first run in scan order (strict > keeps the original entry).
     const rank = (sp) => {
-      const s = specialFor(sp.len);
-      return s === 'rainbow' ? 3 : s === 'bomb' ? 2 : s === 'line' ? 1 : 0;
+      if (sp.spawn === 'bomb') return 100;
+      if (sp.spawn === 'rainbow') return 90;
+      if (sp.spawn === 'cross') return 80;
+      if (sp.spawn === 'diagonal') return 80;
+      if (sp.spawn === 'line') return 70;
+      return 10;
     };
     const best = new Map();
     for (const sp of specials) {

@@ -30,9 +30,9 @@ function check(bugId, label, cond, detail) {
 function simulateResolve(grid, specials, matched) {
   const extra = E.collectSpecialClears(matched, grid, 8);
   // Resolve overlapping/hand-built specials sharing a birth cell: the strongest
-  // special wins (rainbow > bomb > line, via specialFor); ties fall back to the
-  // first run in scan order. Engine-backed via resolveSpecials (safety net —
-  // real boards no longer reach it).
+  // special wins (bomb > rainbow > cross/diagonal > line, by spawn type); ties
+  // fall back to the first run in scan order. Engine-backed via resolveSpecials
+  // (safety net — real boards no longer reach it).
   const placed = E.resolveSpecials(specials);
   for (const sp of placed) {
     if (sp.spawn === 'bomb') grid[sp.r][sp.c] = { ...grid[sp.r][sp.c], special: 'bomb', dir: null };

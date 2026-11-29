@@ -395,7 +395,7 @@ console.log('resolveSpecials — the safety net dedupes two entries sharing a bi
   assert(out[0].spawn === 'bomb' && out[0].len === 5, 'the higher-rank entry wins the tie');
 }
 
-console.log('resolveSpecials — full rank order: rainbow > bomb > line; ties keep the first run');
+console.log('resolveSpecials — full rank order: bomb > rainbow > cross/diagonal > line; ties keep the first run');
 {
   // Hand-built (unreachable from real boards): three entries sharing a birth
   // cell — the strongest special wins; a same-rank tie keeps the first run.
@@ -406,7 +406,7 @@ console.log('resolveSpecials — full rank order: rainbow > bomb > line; ties ke
   ];
   const out = E.resolveSpecials(fake);
   eq(out.length, 1, 'three entries sharing a birth cell dedupe to one');
-  assert(out[0].spawn === 'rainbow' && out[0].len === 6, 'rainbow beats bomb and line');
+  assert(out[0].spawn === 'bomb' && out[0].len === 5, 'bomb beats rainbow and line');
 
   const tie = [
     { shape: null, r: 2, c: 2, type: 4, len: 5, dir: 'h', spawn: 'bomb' },
@@ -415,6 +415,21 @@ console.log('resolveSpecials — full rank order: rainbow > bomb > line; ties ke
   const tieOut = E.resolveSpecials(tie);
   eq(tieOut.length, 1, 'two same-rank entries sharing a birth cell dedupe to one');
   assert(tieOut[0].dir === 'h', 'a tie keeps the first run in scan order');
+}
+
+console.log('resolveSpecials — cross and diagonal tie at rank 80; line loses to both');
+{
+  // Hand-built (unreachable from real boards): the shapes the FEAT-02 detection
+  // never lands on the same cell — cross beats line, diagonal ties cross.
+  const fake = [
+    { shape: 'cross', r: 2, c: 2, type: 4, len: 7, dir: null, spawn: 'cross' },
+    { shape: 'diagonal', r: 2, c: 2, type: 4, len: 6, dir: 'd+', spawn: 'diagonal' },
+    { shape: null, r: 2, c: 2, type: 4, len: 4, dir: 'h', spawn: 'line' },
+  ];
+  const out = E.resolveSpecials(fake);
+  eq(out.length, 1, 'three entries sharing a birth cell dedupe to one');
+  assert(out[0].spawn === 'cross' && out[0].len === 7, 'a cross and a diagonal tie at rank 80 — the first run (cross) wins');
+  assert(out[0].spawn !== 'line', 'line loses to the higher-rank shapes');
 }
 
 console.log('collectSpecialClears — bomb clears a 3x3 area');

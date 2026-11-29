@@ -783,8 +783,9 @@
 
     // Resolve overlapping/hand-built specials sharing a birth cell (plus / T
     // shapes are now ONE compound shape, so this net is only reachable from
-    // hand-built specials): the strongest special wins (rainbow > bomb >
-    // line); ties fall back to the first run in scan order.
+    // hand-built specials): the strongest special wins (bomb > rainbow >
+    // cross/diagonal > line, by spawn type); ties fall back to the first run
+    // in scan order.
     // Engine-backed via resolveSpecials.
     const placed = resolveSpecials(specials);
 
