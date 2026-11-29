@@ -93,14 +93,14 @@
   let menuOpen = false;
   let menuPausedByUs = false;
   // Live timer toggle (FEAT-06): when off the clock freezes, shows ∞ and never
-  // ends the run on timeout. Per-run only — reset to true on each startGame.
+  // ends the run on timeout. Persists across games (FEAT-10) — never reset by startGame.
   let timerEnabled = true;
   // High score (FEAT-08): lifetime record — read on boot, written in endGame,
   // NOT reset on a new game (only via the Options reset button).
   let highScore = loadHighScore();
   // Unified mute (FEAT-08): silences both audio channels (sound + music) at once.
-  // Per-run only — reset to false on each startGame. The individual toggles are
-  // untouched and honored again when the mute is turned off.
+  // Persists across games (FEAT-10) — never reset by startGame. The individual
+  // toggles are untouched and honored again when the mute is turned off.
   let muteAll = false;
   // Score-to-beat stage ladder (FEAT-08): 0 = not started; 1..4 = stages reached.
   // Per-run only — reset to 0 on each startGame.
@@ -257,7 +257,7 @@
   // each note an oscillator + gain envelope — no samples, no fetches. The loop
   // advances via a pending setTimeout; every start/pause/resume/stop is guarded
   // by `playing` so a stale timer can never fire after endGame.
-  // `enabled` resets to true on each new startGame (per-run, not persisted).
+  // `enabled` persists across games (FEAT-10) — never reset by startGame.
   const music = (() => {
     let enabled = true;
     let muted = false;
@@ -471,14 +471,6 @@
   function startGame() {
     runId++;                   // cancel any in-flight cascade from a previous run
     sfx.unlock();              // FEAT-04: create/resume the AudioContext on the Start gesture
-    timerEnabled = true;          // per-run toggle — resets on every new game (FEAT-06)
-    timerToggle.checked = true;
-    music.setEnabled(true);       // per-run toggle — resets on every new game (FEAT-05)
-    musicToggle.checked = true;
-    muteAll = false;              // per-run toggle — resets on every new game (FEAT-08)
-    muteAllToggle.checked = false;
-    sfx.setMuted(false);
-    music.setMuted(false);
     stageIndex = 0;               // per-run ladder — resets on every new game (FEAT-08)
     score = 0;
     moves = START_MOVES;
@@ -1006,8 +998,8 @@
   helpBtn.addEventListener('click', () => openMenu('help'));
 
   // Timer toggle (FEAT-06): flips the live clock — off freezes the interval and
-  // shows ∞ (timeLeft preserved); on resumes from the frozen value. The
-  // per-run reset lives in startGame().
+  // shows ∞ (timeLeft preserved); on resumes from the frozen value. Persists
+  // across games (FEAT-10) — never reset by startGame.
   timerToggle.addEventListener('change', () => {
     timerEnabled = timerToggle.checked;
     if (timerEnabled) {
@@ -1024,9 +1016,9 @@
     sfx.setEnabled(soundToggle.checked);
   });
 
-  // Music toggle (FEAT-05): flips the background-music loop on/off. Resets to
-  // enabled on each new game (per-run). On: the loop re-arms via the menu-close /
-  // resume path (resumeGame -> music.resume()); off: suspend immediately.
+  // Music toggle (FEAT-05): flips the background-music loop on/off. Persists
+  // across games (FEAT-10) — never reset by startGame. On: the loop re-arms via
+  // the menu-close / resume path (resumeGame -> music.resume()); off: suspend immediately.
   // Independent of the sound-effect toggle (FEAT-04).
   musicToggle.addEventListener('change', () => {
     music.setEnabled(musicToggle.checked);
@@ -1035,7 +1027,7 @@
 
   // Unified mute (FEAT-08): silences both channels at once. The individual toggles
   // (sound/music) are untouched and honored again when the mute is turned off.
-  // Per-run only — reset to false on each startGame.
+  // Persists across games (FEAT-10) — never reset by startGame.
   muteAllToggle.addEventListener('change', () => {
     muteAll = muteAllToggle.checked;
     sfx.setMuted(muteAll);
@@ -1050,9 +1042,8 @@
     updateHud();
   });
 
-  // Opening the Options menu reflects the current state — the timer/music/mute/stage
-  // toggles are reset per-run in startGame, the sound toggle and the high score
-  // persist across runs.
+  // Opening the Options menu reflects the current state — every option toggle
+  // persists across runs (FEAT-10); only the stage ladder resets per run.
   function syncTimerToggle() {
     timerToggle.checked = timerEnabled;
     soundToggle.checked = sfx.isEnabled();

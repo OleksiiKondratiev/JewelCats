@@ -436,6 +436,53 @@ async function main() {
     check('Options menu opens', false, '#options-btn / #help-btn not found');
   }
 
+  // ---- Persistence (FEAT-10) ----
+  console.log('\n=== persistence (FEAT-10) ===');
+  const boxCenter = (id) => evaluate(`(() => { const el = document.getElementById('${id}'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  const persistOpts = await boxCenter('options-btn');
+  if (persistOpts) {
+    // Open Options, flip the timer off, close — the HUD must show ∞.
+    await clickAt(persistOpts.x, persistOpts.y);
+    await sleep(400);
+    const timerBox = await boxCenter('timer-toggle');
+    if (timerBox) {
+      await clickAt(timerBox.x, timerBox.y);   // was checked → unchecked
+      const hudOff = await evaluate('document.getElementById(\'timer\')?.textContent');
+      check('FEAT-10: turning the timer off shows ∞ in the HUD', hudOff === '∞', `hud=${hudOff}`);
+      const timerUnchecked = await evaluate('document.getElementById(\'timer-toggle\')?.checked');
+      check('FEAT-10: timer checkbox reflects the off state', timerUnchecked === false, `checked=${timerUnchecked}`);
+    }
+    const closeOpts = await boxCenter('options-close-btn');
+    if (closeOpts) { await clickAt(closeOpts.x, closeOpts.y); await sleep(350); }
+    // Reopen, flip sound off, music off and mute-all on — all three must flip.
+    await clickAt(persistOpts.x, persistOpts.y);
+    await sleep(400);
+    const soundBox = await boxCenter('sound-toggle');
+    if (soundBox) await clickAt(soundBox.x, soundBox.y);   // was checked → unchecked
+    const musicBox = await boxCenter('music-toggle');
+    if (musicBox) await clickAt(musicBox.x, musicBox.y);   // was checked → unchecked
+    const muteBox = await boxCenter('mute-all-toggle');
+    if (muteBox) await clickAt(muteBox.x, muteBox.y);     // was unchecked → checked
+    const flipped = await evaluate('({ sound: document.getElementById(\'sound-toggle\')?.checked, music: document.getElementById(\'music-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
+    check('FEAT-10: sound + music + mute-all toggles flip', flipped && flipped.sound === false && flipped.music === false && flipped.mute === true, flipped ? `sound=${flipped.sound} music=${flipped.music} mute=${flipped.mute}` : 'no state');
+    // Restore the defaults: timer on, sound on, music on, mute off.
+    const timerBox2 = await boxCenter('timer-toggle');
+    if (timerBox2) await clickAt(timerBox2.x, timerBox2.y);   // was unchecked → checked
+    const soundBox2 = await boxCenter('sound-toggle');
+    if (soundBox2) await clickAt(soundBox2.x, soundBox2.y);   // was unchecked → checked
+    const musicBox2 = await boxCenter('music-toggle');
+    if (musicBox2) await clickAt(musicBox2.x, musicBox2.y);   // was unchecked → checked
+    const muteBox2 = await boxCenter('mute-all-toggle');
+    if (muteBox2) await clickAt(muteBox2.x, muteBox2.y);     // was checked → unchecked
+    const restored = await evaluate('({ timer: document.getElementById(\'timer-toggle\')?.checked, sound: document.getElementById(\'sound-toggle\')?.checked, music: document.getElementById(\'music-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
+    check('FEAT-10: defaults restored after the checks', restored && restored.timer === true && restored.sound === true && restored.music === true && restored.mute === false, restored ? `timer=${restored.timer} sound=${restored.sound} music=${restored.music} mute=${restored.mute}` : 'no state');
+    const closeOpts2 = await boxCenter('options-close-btn');
+    if (closeOpts2) { await clickAt(closeOpts2.x, closeOpts2.y); await sleep(350); }
+    const hudLive = await evaluate('document.getElementById(\'timer\')?.textContent');
+    check('FEAT-10: HUD clock is live after restore', hudLive !== '∞' && /\d/.test(hudLive || ''), `hud=${hudLive}`);
+  }
+
+
   const shotFinal = await capture('final');
   console.log(`  screenshot: ${shotFinal}`);
 
