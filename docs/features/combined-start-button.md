@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-09 |
 | Item | #2 — combine `start-pause-btn` and `new-game-btn` into one button |
-| Status | Open |
+| Status | Done (f3af676) |
 | Component | `index.html` (footer markup), `game.js` (button state machine, `updateButtons`) |
 | Affected lines | `index.html:947-950` (footer), `game.js` (`updateButtons`, footer wiring) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) |
