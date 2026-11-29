@@ -5,7 +5,7 @@
 | ID | BUG-016 |
 | Severity | Medium |
 | Type | UX |
-| Status | Open |
+| Status | Fixed (01b9441) |
 | Component | `index.html` (`.option-note`, sticky `#options-close-btn`, panel padding) |
 | Affected lines | `index.html:855-864` (`.option-note`), `index.html:888-897` (sticky close), `index.html:973-993` (options panel markup) |
 | Repro | manual — open Options on a narrow viewport |
