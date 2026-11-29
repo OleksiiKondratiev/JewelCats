@@ -512,6 +512,21 @@ async function main() {
 
 
 
+  // ---- Options descriptions (FEAT-12) ----
+  console.log('\n=== options descriptions (FEAT-12) ===');
+  const descOpts = await boxCenter('options-btn');
+  if (descOpts) {
+    await clickAt(descOpts.x, descOpts.y);
+    await sleep(400);
+    const descState = await evaluate('(() => { const panel = document.getElementById(\'options-panel\'); if (!panel) return null; const smalls = Array.from(panel.querySelectorAll(\'small\')); const subtitle = panel.querySelector(\'p\'); return { count: smalls.length, parenthetical: smalls.filter(s => s.textContent.includes(\'(\')).length, subtitle: subtitle ? subtitle.textContent.trim() : "" }; })()');
+    check('FEAT-12: every option row shows a sentence', descState && descState.count === 4, descState ? `count=${descState.count}` : 'no state');
+    check('FEAT-12: no parentheticals remain', descState && descState.parenthetical === 0, descState ? `parentheticals=${descState.parenthetical}` : 'no state');
+    check('FEAT-12: header subtitle removed', descState && descState.subtitle === '', descState ? `subtitle="${descState.subtitle}"` : 'no state');
+    const closeDesc = await boxCenter('options-close-btn');
+    if (closeDesc) { await clickAt(closeDesc.x, closeDesc.y); await sleep(350); }
+  }
+
+
   const shotFinal = await capture('final');
   console.log(`  screenshot: ${shotFinal}`);
 
