@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-13 |
 | Item | #8 — stages start as new game |
-| Status | Open |
+| Status | Done (e2541d3) |
 | Component | `game.js` (`startGame`, `updateHud`, `checkStages`), `index.html` (HUD stage cell) |
 | Affected lines | `game.js` (stage reset + display), `index.html` (`#stage`) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) |
