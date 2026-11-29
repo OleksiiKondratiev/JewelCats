@@ -194,6 +194,21 @@ async function main() {
     return out;
   };
 
+  // Wait until the board DOM stops changing (cascades/animations settled). Polls
+  // the gem-type snapshot and needs 3 consecutive identical readings (~750ms).
+  const waitForBoardStable = async (maxMs = 15000) => {
+    const snap = async () => evaluate(`JSON.stringify([...document.querySelectorAll('.cell')].map((c) => c.querySelector('.gem img')?.getAttribute('alt') ?? null))`);
+    const t0 = Date.now();
+    let prev = null, stable = 0;
+    while (Date.now() - t0 < maxMs) {
+      const s = await snap();
+      if (prev !== null && s === prev) { stable++; if (stable >= 3) return; }
+      else stable = 0;
+      prev = s;
+      await sleep(250);
+    }
+  };
+
   // ---- Navigate & load ----
   console.log('\n=== load ===');
   await cdp.send('Page.enable');
@@ -241,6 +256,26 @@ async function main() {
   const shotBoot = await capture('boot');
   console.log(`  screenshot: ${shotBoot}`);
 
+  // ---- Footer: the combined Start/Pause button (FEAT-09) ----
+  console.log('\n=== footer (combined Start/Pause) ===');
+  const footerButtons = JSON.parse(await evaluate(`(() => JSON.stringify([...document.querySelectorAll('.footer-buttons button')].map((b) => b.id)))()`));
+  check('footer shows exactly Start/Pause · Options · Help', JSON.stringify(footerButtons) === JSON.stringify(['start-pause-btn', 'options-btn', 'help-btn']), footerButtons.join(','));
+  const footerCenter = await evaluate(`(() => {
+    const el = document.getElementById('start-pause-btn');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  check('footer Start/Pause button present', !!(footerCenter && footerCenter.x > 0 && footerCenter.y > 0), footerCenter ? `x=${Math.round(footerCenter.x)} y=${Math.round(footerCenter.y)}` : 'null');
+  await clickAt(footerCenter.x, footerCenter.y);
+  await sleep(400);
+  const pausedLabel = await evaluate(`document.getElementById('start-pause-btn')?.textContent`);
+  check('footer button pauses the run', /resume/i.test(pausedLabel || ''), pausedLabel);
+  await clickAt(footerCenter.x, footerCenter.y);
+  await sleep(400);
+  const resumedLabel = await evaluate(`document.getElementById('start-pause-btn')?.textContent`);
+  check('footer button resumes the run', /pause/i.test(resumedLabel || ''), resumedLabel);
+
   // ---- Real input: select + tap ----
   console.log('\n=== play (select + tap) ===');
   const target = await evaluate(`(() => {
@@ -269,9 +304,15 @@ async function main() {
   }
 
 
+  // Let the pending cascade from the real-input swap finish before hunting the
+  // special-spawning swap — clicks are ignored mid-cascade (busy).
+  await waitForBoardStable();
+
   // ---- Deterministic FEAT-03 special: engine picks the swap, real input performs it ----
-  console.log('\n=== FEAT-03 special (cross / diagonal / rainbow) ===');
-  const pick = await evaluate(`(() => {
+  // The board is randomly generated; if no adjacent swap on this board spawns a
+  // cross/diagonal/rainbow, reload for a fresh board (up to 3 attempts) before
+  // failing the check.
+  const findSpecialPick = async () => evaluate(`(() => {
     const E = window.JewelEngine;
     const cells = [...document.querySelectorAll('.cell')];
     if (!cells.length) return null;
@@ -304,6 +345,23 @@ async function main() {
     return best;
   })()`);
 
+  console.log('\n=== FEAT-03 special (cross / diagonal / rainbow) ===');
+  let pick = await findSpecialPick();
+  let boardAttempts = 0;
+  while (!pick && boardAttempts < 3) {
+    boardAttempts++;
+    console.log(`  no special-spawning swap on this board — reloading for a fresh board (attempt ${boardAttempts}/3)`);
+    await cdp.send('Page.navigate', { url: URL });
+    await sleep(2500);   // fresh page booted (events list holds stale load events — waitFor can't be used here)
+    const freshStart = await evaluate(`(() => { const el = document.getElementById('start-btn'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if (freshStart) {
+      await clickAt(freshStart.x, freshStart.y);
+      await sleep(900);
+    }
+    await waitForBoardStable();
+    pick = await findSpecialPick();
+  }
+
   if (pick) {
     console.log(`  chosen swap: (${pick.r},${pick.c}) <-> (${pick.r2},${pick.c2}) -> spawns ${pick.spawn}`);
     const a = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${pick.r}"][data-c="${pick.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -311,7 +369,7 @@ async function main() {
     await clickAt(a.x, a.y);
     await sleep(140);
     await clickAt(b.x, b.y);
-    await sleep(500);
+    await waitForBoardStable();   // let the cascade (special spawn) settle before reading the board
     const found = await evaluate(`(() => {
       const specials = [...document.querySelectorAll('.special')].map((g) => [...g.classList].filter((c) => /special|line-h|line-v/.test(c)).join(','));
       return { specials, cells: document.querySelectorAll('.cell').length, gems: document.querySelectorAll('.gem').length };

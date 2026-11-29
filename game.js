@@ -59,7 +59,6 @@
   const ovFinal = document.getElementById('final-score');
   const startBtn = document.getElementById('start-btn');
   const startPauseBtn = document.getElementById('start-pause-btn');
-  const newGameBtn = document.getElementById('new-game-btn');
   const optionsBtn = document.getElementById('options-btn');
   const helpBtn = document.getElementById('help-btn');
   const menuOverlay = document.getElementById('menu-overlay');
@@ -557,7 +556,7 @@
 
   // While a modal menu is open the footer is inert — the menu is the surface.
   function setFooterDisabled(disabled) {
-    for (const btn of [startPauseBtn, newGameBtn, optionsBtn, helpBtn]) {
+    for (const btn of [startPauseBtn, optionsBtn, helpBtn]) {
       btn.disabled = disabled;
     }
   }
@@ -610,8 +609,7 @@
   }
 
   // Keep every button label honest for the current state (BUG-005). The
-  // footer start-pause button toggles Start / Pause / Resume / Play Again;
-  // New Game is always offered; the overlay CTA mirrors the same states.
+  // footer start-pause button toggles Start / Pause / Resume / Play Again.
   function updateButtons() {
     if (state === 'playing') {
       startBtn.textContent = '▶ Start';
@@ -626,7 +624,6 @@
       startBtn.textContent = '▶ Start';
       startPauseBtn.textContent = '▶ Start';
     }
-    newGameBtn.textContent = '↻ New Game';
   }
 
   function startTimer() {
@@ -1004,11 +1001,6 @@
     if (state === 'paused') resumeGame();
     else if (state === 'playing') pauseGame();
     else startGame();
-  });
-
-  // New Game always starts a fresh run (available at any state).
-  newGameBtn.addEventListener('click', () => {
-    startGame();
   });
 
   // Options / Help open the modal menu — the run pauses if it is playing.
