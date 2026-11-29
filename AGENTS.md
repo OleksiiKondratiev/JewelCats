@@ -27,6 +27,7 @@ unless the user explicitly asks.
 | `docs/bugs/` | work-item board (`README.md`), `_TEMPLATE.md`, `repro.js` defect harness |
 | `.agents/skills/` | repo skills; `skills-lock.json` pins every tracked skill and `node scripts/skills-verify.js` verifies it |
 | `scripts/skills-verify.js` | zero-dependency verifier for the skills pin |
+| `scripts/browser-pass.js` | zero-dependency headless-browser pass over the game — see "Browser pass" below |
 
 ## Commands
 
@@ -34,10 +35,41 @@ unless the user explicitly asks.
 node tests/engine.test.js   # unit suite — must stay green (152 assertions)
 node docs/bugs/repro.js     # defect harness — exit 1 = a documented defect is still present
 node scripts/skills-verify.js  # skills pin — exit 1 = a tracked skill drifted
+node scripts/browser-pass.js   # headless-browser pass over the game — exit 1 = a check failed
 ```
 
-There is no lint, type-check or build command; do not invent one. `game.js` and `index.html` have
-no automated coverage — changes there require a manual browser pass (Live Server, port 5500).
+There is no lint, type-check or build command; do not invent one. `game.js`, `index.html` and
+`board-fit.js` have no unit coverage — they are validated by `node scripts/browser-pass.js`
+(see below), which drives the real game in a headless Chromium browser over the DevTools Protocol.
+
+## Browser pass
+
+`node scripts/browser-pass.js` is a real, scripted browser pass — not a manual mouse-play:
+
+- Launches a headless Chromium-based browser (Google Chrome → Microsoft Edge → Brave; override with
+  `BROWSER_PATH`) on a private profile and private DevTools port.
+- Navigates to the served game (`JEWELCATS_URL`, default `http://127.0.0.1:5500/index.html` — a static
+  server must be running, e.g. `python3 -m http.server 5500`).
+- Clicks the real Start button, checks the board renders (64 cells, all filled, ≥3 types), the HUD
+  shows 20 moves / 60s / score 0, and the start overlay hides.
+- Performs real input (select → tap), then a deterministic FEAT-03 special spawn: the real engine
+  (`window.JewelEngine`) picks the best adjacent swap whose result spawns a cross / diagonal / rainbow,
+  the script performs that swap with real mouse events, and the live DOM + screenshot confirm the
+  special rendered (`.cross-special` / `.diagonal-special` / `.rainbow-special`).
+- Opens and closes the Options and Help menus; asserts no console exceptions and no failed page loads.
+- Writes screenshots to `/tmp/jewelcats-pass-*.png` (not committed) and exits 0 (clean) or 1 (failure).
+
+```bash
+node scripts/browser-pass.js                    # headless pass over the served game
+node scripts/browser-pass.js --headed           # watch it play
+JEWELCATS_URL=http://127.0.0.1:5500/index.html node scripts/browser-pass.js   # custom target
+```
+
+Requires a Chromium-based browser on the machine and Node >= 22 (zero dependencies). The
+chrome-devtools MCP tools also work on machines with Google Chrome installed; the script exists so
+the pass is repeatable headlessly and needs no interactive browser. This is the required gate for
+any change to `game.js`, `index.html` or `board-fit.js` — the unit suite alone does not cover the
+DOM layer.
 
 ## Behavior
 

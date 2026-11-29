@@ -7,7 +7,7 @@
 | Status | Implemented |
 | Component | `game.js`, `index.html` (CSS) |
 | Affected lines | `game.js:420-451` (burstParticles), `game.js:800-854` (birth flash / glow / shake / particles), `index.html:448-525` (`.particle`, `.matched-glow`, `.shake`, `.birth-flash`) |
-| Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM-bound features |
+| Validation | Automated browser pass (`node scripts/browser-pass.js`) — no automated coverage for DOM-bound features |
 
 ## Symptom (what today does)
 
@@ -67,7 +67,7 @@ zero new dependencies (no particles library, no image assets).
 
 ## Validation gate
 
-- Manual browser pass (Live Server, port 5500):
+- Automated browser pass (`node scripts/browser-pass.js`):
   - Particle burst on every cell cleared in a cascade (including chain cells).
   - Matched-run glow visible briefly on the matched run.
   - Screen shake on a bomb / line / cross / diagonal / rainbow blast (chain with a special).

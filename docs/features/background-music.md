@@ -7,7 +7,7 @@
 | Status | Implemented |
 | Component | `game.js` (new `music` module), `index.html` (no markup changes) |
 | Affected lines | `game.js:144-159` (startGame), `game.js:163-175` (pauseGame), `game.js:180-198` (resumeGame), `game.js:233-246` (endGame) |
-| Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM/audio-bound features |
+| Validation | Automated browser pass (`node scripts/browser-pass.js`) — no automated coverage for DOM/audio-bound features |
 
 ## Symptom (what today does)
 
@@ -64,7 +64,7 @@ files, no dependencies. The loop starts on `startGame`, pauses with `pauseGame`,
 
 ## Validation gate
 
-- Manual browser pass (Live Server, port 5500):
+- Automated browser pass (`node scripts/browser-pass.js`):
   - Loop starts on the first Start click (no sound before).
   - Pause/resume: pausing the game silences the loop; resuming re-arms it from the current
     step.

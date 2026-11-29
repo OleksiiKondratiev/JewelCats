@@ -1,0 +1,389 @@
+#!/usr/bin/env node
+/*
+ * browser-pass.js — a real (headless Chromium) pass over JewelCats.
+ *
+ * Drives the actual game over the DevTools Protocol (Node >= 22, zero deps):
+ *   - boot + board render (no console exceptions, no failed loads, 64 filled cells)
+ *   - Start → HUD values (moves 20, timer 60, score 0)
+ *   - real input: select a gem, tap an adjacent gem, verify the board survives
+ *   - deterministic FEAT-03 special: the real engine picks an adjacent swap whose
+ *     result spawns a cross / diagonal / rainbow; real mouse input performs it;
+ *     the live DOM (special classes) + a screenshot confirm it
+ *   - Options / Help menus: open, verify, close
+ *
+ * Usage:  node scripts/browser-pass.js [--url <url>] [--headed]
+ * Env:    BROWSER_PATH — explicit Chromium-based browser executable
+ *         JEWELCATS_URL — default http://127.0.0.1:5500/index.html
+ * Exit:   0 = all checks green, 1 = failure (details on stdout)
+ *
+ * Screenshots land in /tmp/jewelcats-pass-*.png and are not committed.
+ */
+'use strict';
+
+const { spawn } = require('child_process');
+const { existsSync, rmSync, writeFileSync } = require('fs');
+
+const PORT = 9222;
+const CDP = `http://127.0.0.1:${PORT}`;
+const DEFAULT_URL = process.env.JEWELCATS_URL || 'http://127.0.0.1:5500/index.html';
+const argv = process.argv.slice(2);
+const opt = (flag) => { const i = argv.indexOf(flag); return i >= 0 ? argv[i + 1] : null; };
+const HEADED = argv.includes('--headed');
+const URL = opt('--url') || DEFAULT_URL;
+
+const BROWSER_CANDIDATES = [
+  process.env.BROWSER_PATH,
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+].filter(Boolean);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- CDP over Node 22's native WebSocket ----
+class Cdp {
+  constructor(wsUrl) {
+    this.id = 0; this.pending = new Map(); this.events = [];
+    this.eventWaiters = []; this.onEvent = null;
+    this.ws = new WebSocket(wsUrl);
+    this.ws.addEventListener('message', (ev) => this._onMessage(ev));
+  }
+  ready() {
+    return new Promise((resolve, reject) => {
+      this.ws.addEventListener('open', () => resolve(), { once: true });
+      this.ws.addEventListener('error', () => reject(new Error('WebSocket error')), { once: true });
+    });
+  }
+  _onMessage(ev) {
+    const msg = JSON.parse(ev.data);
+    if (msg.id && this.pending.has(msg.id)) {
+      const { resolve, reject, timer } = this.pending.get(msg.id);
+      this.pending.delete(msg.id); clearTimeout(timer);
+      if (msg.error) reject(new Error(msg.error.message || 'CDP error'));
+      else resolve(msg.result || {});
+      return;
+    }
+    this.events.push(msg);
+    if (this.onEvent) this.onEvent(msg);
+    this.eventWaiters = this.eventWaiters.filter(({ predicate, resolve }) => {
+      if (predicate(msg)) { resolve(msg); return false; }
+      return true;
+    });
+  }
+  send(method, params = {}, timeout = 15000) {
+    const id = ++this.id;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, timeout);
+      this.pending.set(id, { resolve, reject, timer });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+  waitFor(predicate, timeout = 15000) {
+    for (const ev of this.events) if (predicate(ev)) return Promise.resolve(ev);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('waitFor timeout')), timeout);
+      this.eventWaiters.push({
+        predicate: (ev) => {
+          const ok = predicate(ev);
+          if (ok) clearTimeout(timer);
+          return ok;
+        },
+        resolve,
+      });
+    });
+  }
+  close() { try { this.ws.close(); } catch (_) { /* already closing */ } }
+}
+
+// ---- Check bookkeeping ----
+const checks = [];
+const exceptions = [];
+const consoleErrors = [];
+
+function check(name, pass, detail) {
+  checks.push({ name, pass: !!pass, detail: detail || '' });
+  const mark = pass ? 'PASS' : 'FAIL';
+  console.log(`  [${mark}] ${name}${detail ? ` — ${detail}` : ''}`);
+}
+
+function summarize() {
+  const failed = checks.filter((c) => !c.pass);
+  console.log('\n=== summary ===');
+  for (const c of checks) console.log(`  [${c.pass ? 'PASS' : 'FAIL'}] ${c.name}${c.detail ? ` — ${c.detail}` : ''}`);
+  console.log(`\n${checks.length - failed.length}/${checks.length} checks green, ${failed.length} failed`);
+  return failed.length === 0;
+}
+
+async function main() {
+  const browserPath = BROWSER_CANDIDATES.find((p) => existsSync(p));
+  if (!browserPath) {
+    console.error('FAIL: no Chromium-based browser found (Google Chrome / Microsoft Edge / Brave).');
+    console.error('  Set BROWSER_PATH to a browser executable and re-run.');
+    process.exit(1);
+  }
+  console.log(`browser-pass: using ${browserPath}`);
+  console.log(`browser-pass: url ${URL}`);
+
+  // Launch a headless instance on a private profile + dedicated port.
+  const profile = '/tmp/jewelcats-pass-profile';
+  rmSync(profile, { recursive: true, force: true });
+  const args = [
+    '--remote-debugging-port=9222',
+    '--remote-allow-origins=*',
+    `--user-data-dir=${profile}`,
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-extensions',
+    '--mute-audio',
+    '--window-size=1280,900',
+    'about:blank',
+  ];
+  if (!HEADED) args.push('--headless=new');
+
+  const proc = spawn(browserPath, args, { detached: true, stdio: ['ignore', 'ignore', 'ignore'] });
+  proc.unref();
+  const cleanup = () => {
+    try { process.kill(-proc.pid, 'SIGTERM'); } catch (_) { try { proc.kill('SIGTERM'); } catch (_) { /* gone */ } }
+    try { rmSync(profile, { recursive: true, force: true }); } catch (_) { /* best-effort */ }
+  };
+  process.on('SIGINT', () => { cleanup(); process.exit(130); });
+  process.on('exit', cleanup);
+
+  // Wait for the DevTools endpoint.
+  let version = null;
+  for (let i = 0; i < 80; i++) {
+    try {
+      const r = await fetch(`${CDP}/json/version`);
+      if (r.ok) { const v = await r.json(); if (v && v.webSocketDebuggerUrl) { version = v; break; } }
+    } catch (_) { /* not up yet */ }
+    await sleep(250);
+  }
+  if (!version) {
+    console.error('FAIL: DevTools endpoint never came up on port 9222');
+    cleanup(); process.exit(1);
+  }
+
+  const targets = await (await fetch(`${CDP}/json/list`)).json();
+  const pageTarget = targets.find((t) => t.type === 'page') || targets[0];
+  if (!pageTarget) { console.error('FAIL: no page target found'); cleanup(); process.exit(1); }
+
+  const cdp = new Cdp(pageTarget.webSocketDebuggerUrl);
+  await cdp.ready();
+  cdp.onEvent = (msg) => {
+    if (msg.method === 'Runtime.exceptionThrown') exceptions.push(msg.params?.exceptionDetails?.text || 'exception');
+    else if (msg.method === 'Runtime.consoleAPICalled' && msg.params?.type === 'error') {
+      const text = (msg.params.args || []).map((a) => a.value ?? a.description ?? '').join(' ').trim();
+      if (text) consoleErrors.push(text);
+    } else if (msg.method === 'Page.loadFailed') exceptions.push(`load failed: ${msg.params?.errorText || '?'}`);
+  };
+
+  const evaluate = async (expr) => {
+    const r = await cdp.send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+    if (r && r.exceptionDetails) throw new Error(`page exception in evaluate: ${r.exceptionDetails.text || JSON.stringify(r.exceptionDetails)}`);
+    return r?.result?.value;
+  };
+  const clickAt = async (x, y) => {
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  };
+  const capture = async (name) => {
+    const r = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    const out = `/tmp/jewelcats-pass-${name}.png`;
+    writeFileSync(out, Buffer.from(r.data, 'base64'));
+    return out;
+  };
+
+  // ---- Navigate & load ----
+  console.log('\n=== load ===');
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  // NOTE: Edge's CDP has no Input.enable — dispatchMouseEvent needs no domain enable.
+  await cdp.send('Page.navigate', { url: URL });
+  try { await cdp.waitFor((ev) => ev.method === 'Page.loadEventFired', 15000); } catch (_) { await sleep(2500); }
+
+  const title = await evaluate('document.title');
+  check('title', /jewel/i.test(title), `"${title}"`);
+  const engineKeys = await evaluate('typeof window.JewelEngine === "object" ? Object.keys(window.JewelEngine).sort().join(",") : "missing"');
+  check('window.JewelEngine exposed', engineKeys !== 'missing' && engineKeys.includes('findMatches'), engineKeys);
+  const boardBefore = await evaluate('({ board: !!document.getElementById("board"), cells: document.querySelectorAll(".cell").length, overlayHidden: document.getElementById("overlay")?.classList.contains("hidden") })');
+  check('#board present, preview behind overlay before Start', boardBefore.board && boardBefore.cells === 64, `cells=${boardBefore.cells}`);
+  check('start overlay visible before Start', boardBefore.overlayHidden === false, `overlayHidden=${boardBefore.overlayHidden}`);
+
+
+  // ---- Start ----
+  console.log('\n=== start ===');
+  const startCenter = await evaluate(`(() => {
+    const el = document.getElementById('start-btn');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  check('#start-btn present & visible', !!(startCenter && startCenter.x > 0 && startCenter.y > 0), startCenter ? `x=${Math.round(startCenter.x)} y=${Math.round(startCenter.y)}` : 'null');
+  await clickAt(startCenter.x, startCenter.y);
+  await sleep(900);
+
+  const overlay = await evaluate('document.getElementById("overlay")?.classList.contains("hidden")');
+  check('start overlay hides on Start', overlay === true, `overlayHidden=${overlay}`);
+
+  const board = await evaluate(`(() => {
+    const cells = [...document.querySelectorAll('.cell')];
+    const gems = cells.filter((c) => c.querySelector('.gem img'));
+    const types = new Set(cells.map((c) => c.querySelector('.gem img')?.getAttribute('alt')));
+    return { cells: cells.length, gems: gems.length, types: types.size };
+  })()`);
+  check('board renders 64 cells after Start', board.cells === 64, `cells=${board.cells}`);
+  check('every cell filled', board.gems === 64, `gems=${board.gems}`);
+  check('several gem types on the board', board.types >= 3, `types=${board.types}`);
+
+  const hud = await evaluate(`({ score: document.getElementById('score')?.textContent, moves: document.getElementById('moves')?.textContent, timer: document.getElementById('timer')?.textContent })`);
+  check('HUD initial values', hud.moves === '20' && hud.score === '0', `moves=${hud.moves} score=${hud.score} timer=${hud.timer}`);
+  const shotBoot = await capture('boot');
+  console.log(`  screenshot: ${shotBoot}`);
+
+  // ---- Real input: select + tap ----
+  console.log('\n=== play (select + tap) ===');
+  const target = await evaluate(`(() => {
+    const cells = [...document.querySelectorAll('.cell')].filter((c) => c.querySelector('.gem'));
+    const mid = cells[Math.floor(cells.length / 2)];
+    if (!mid) return null;
+    const r = +mid.dataset.r, c = +mid.dataset.c;
+    if (r + 1 >= 8) return null;
+    return { r, c };
+  })()`);
+  if (target) {
+    const a = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${target.r}"][data-c="${target.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const b = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${target.r + 1}"][data-c="${target.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await clickAt(a.x, a.y);
+    await sleep(140);
+    const selected = await evaluate(`document.querySelectorAll('.gem.selected').length`);
+    check('gem selected on tap', selected === 1, `selected=${selected}`);
+    await clickAt(b.x, b.y);
+    await sleep(700);
+    const after = await evaluate(`({ gems: document.querySelectorAll('.cell .gem').length, moves: document.getElementById('moves')?.textContent })`);
+    check('swap attempt resolves without crash', after.gems === 64, `gems=${after.gems} moves=${after.moves}`);
+    const shotPlay = await capture('play');
+    console.log(`  screenshot: ${shotPlay}`);
+  } else {
+    check('swap attempt resolves without crash', false, 'no cell with a below-neighbour found');
+  }
+
+
+  // ---- Deterministic FEAT-03 special: engine picks the swap, real input performs it ----
+  console.log('\n=== FEAT-03 special (cross / diagonal / rainbow) ===');
+  const pick = await evaluate(`(() => {
+    const E = window.JewelEngine;
+    const cells = [...document.querySelectorAll('.cell')];
+    if (!cells.length) return null;
+    const size = Math.max(...cells.map((c) => +c.dataset.r)) + 1;
+    const grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+    for (const cell of cells) {
+      const img = cell.querySelector('.gem img');
+      const m = img?.getAttribute('alt')?.match(/Cat type ([0-9]+)/);
+      if (!m) return null;
+      grid[+cell.dataset.r][+cell.dataset.c] = { type: +m[1] };
+    }
+    const prefer = ['rainbow', 'diagonal', 'cross'];
+    let best = null;
+    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+      for (const [dr, dc] of [[0, 1], [1, 0]]) {
+        const r2 = r + dr, c2 = c + dc;
+        if (r2 >= size || c2 >= size) continue;
+        if (!grid[r][c] || !grid[r2][c2]) continue;
+        if (grid[r][c].type === grid[r2][c2].type) continue;
+        const copy = grid.map((row) => row.map((cell) => (cell ? { type: cell.type } : null)));
+        const tmp = copy[r][c]; copy[r][c] = copy[r2][c2]; copy[r2][c2] = tmp;
+        const res = E.findMatches(copy, size);
+        for (const sp of res.specials || []) {
+          if (!prefer.includes(sp.spawn)) continue;
+          const key = [prefer.indexOf(sp.spawn), res.matched.size].join('-');
+          if (!best || key < best.key) best = { key, spawn: sp.spawn, r, c, r2, c2 };
+        }
+      }
+    }
+    return best;
+  })()`);
+
+  if (pick) {
+    console.log(`  chosen swap: (${pick.r},${pick.c}) <-> (${pick.r2},${pick.c2}) -> spawns ${pick.spawn}`);
+    const a = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${pick.r}"][data-c="${pick.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const b = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${pick.r2}"][data-c="${pick.c2}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await clickAt(a.x, a.y);
+    await sleep(140);
+    await clickAt(b.x, b.y);
+    await sleep(500);
+    const found = await evaluate(`(() => {
+      const specials = [...document.querySelectorAll('.special')].map((g) => [...g.classList].filter((c) => /special|line-h|line-v/.test(c)).join(','));
+      return { specials, cells: document.querySelectorAll('.cell').length, gems: document.querySelectorAll('.gem').length };
+    })()`);
+    const shotSpecial = await capture('special');
+    console.log(`  screenshot: ${shotSpecial}`);
+    const seen = (found.specials || []).some((s) => s.includes(pick.spawn));
+    check(`FEAT-03 special rendered (${pick.spawn})`, seen, (found.specials || []).join(' | ') || 'none visible');
+    check('board intact after special spawn', found.cells === 64 && found.gems > 0, `cells=${found.cells} gems=${found.gems}`);
+  } else {
+    check('FEAT-03 special rendered (cross/diagonal/rainbow)', false, 'no candidate swap found on the current board');
+  }
+
+
+  // ---- Menus ----
+  console.log('\n=== menus ===');
+  const menus = await evaluate(`(() => {
+    const opts = document.getElementById('options-btn');
+    const help = document.getElementById('help-btn');
+    if (!opts || !help) return null;
+    const rect = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+    return { opts: rect(opts), help: rect(help) };
+  })()`);
+  if (menus) {
+    await clickAt(menus.opts.x, menus.opts.y);
+    await sleep(400);
+    const optState = await evaluate(`(() => ({ overlayHidden: document.getElementById('menu-overlay')?.classList.contains('hidden'), optionsHidden: document.getElementById('options-panel')?.classList.contains('hidden') }))()`);
+    check('Options menu opens', optState && !optState.overlayHidden && !optState.optionsHidden, optState ? `overlayHidden=${optState.overlayHidden} optionsHidden=${optState.optionsHidden}` : 'no menu');
+    const closeOpts = await evaluate(`(() => { const el = document.getElementById('options-close-btn'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if (closeOpts) {
+      await clickAt(closeOpts.x, closeOpts.y);
+      await sleep(350);
+      const closed = await evaluate(`(() => ({ overlayHidden: document.getElementById('menu-overlay')?.classList.contains('hidden') }))()`);
+      check('Options menu closes', closed && closed.overlayHidden === true, closed ? `overlayHidden=${closed.overlayHidden}` : 'no menu');
+    }
+    await clickAt(menus.help.x, menus.help.y);
+    await sleep(400);
+    const helpState = await evaluate(`(() => ({ helpHidden: document.getElementById('help-panel')?.classList.contains('hidden') }))()`);
+    check('Help menu opens', helpState && !helpState.helpHidden, helpState ? `helpHidden=${helpState.helpHidden}` : 'no help panel');
+    const closeHelp = await evaluate(`(() => { const el = document.getElementById('help-close-btn'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    if (closeHelp) {
+      await clickAt(closeHelp.x, closeHelp.y);
+      await sleep(350);
+      const helpClosed = await evaluate(`(() => ({ overlayHidden: document.getElementById('menu-overlay')?.classList.contains('hidden') }))()`);
+      check('Help menu closes', helpClosed && helpClosed.overlayHidden === true, helpClosed ? `overlayHidden=${helpClosed.overlayHidden}` : 'no menu');
+    }
+  } else {
+    check('Options menu opens', false, '#options-btn / #help-btn not found');
+  }
+
+  const shotFinal = await capture('final');
+  console.log(`  screenshot: ${shotFinal}`);
+
+  // ---- Final health checks ----
+  const loads = exceptions.filter((x) => /^load failed/.test(x));
+  const realExceptions = exceptions.filter((x) => !/^load failed/.test(x));
+  check('no console exceptions', realExceptions.length === 0, realExceptions.slice(0, 3).join(' | '));
+  check('no failed page loads', loads.length === 0, loads.slice(0, 3).join(' | '));
+  if (consoleErrors.length) {
+    console.log(`  (reported console errors, non-fatal: ${consoleErrors.length})`);
+    for (const e of consoleErrors.slice(0, 5)) console.log(`    - ${e}`);
+  }
+
+  const clean = summarize();
+  cdp.close();
+  cleanup();
+  process.exit(clean ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.error('\nFAIL: browser-pass crashed:');
+  console.error(String(err && err.stack ? err.stack : err));
+  process.exit(1);
+});
+

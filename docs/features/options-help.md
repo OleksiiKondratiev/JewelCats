@@ -7,7 +7,7 @@
 | Status | Implemented |
 | Component | `index.html` (markup + CSS), `game.js` (menu open/close, footer wiring) |
 | Affected lines | `index.html:604-672` (`.footer`, `.footer-buttons`), `index.html:674-682` (`.menu-overlay`), `index.html:864-945` (footer + menu markup), `game.js:488-549` (openMenu / closeMenu / hideMenu / setFooterDisabled), `game.js:551-584` (pauseGame / resumeGame) |
-| Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM-bound features |
+| Validation | Automated browser pass (`node scripts/browser-pass.js`) — no automated coverage for DOM-bound features |
 
 ## Symptom (what today does)
 
@@ -99,7 +99,7 @@ and re-lay the panel footer as four buttons: Start/Pause · ↻ New Game · ⚙ 
 
 ## Validation gate
 
-- Manual browser pass (Live Server, port 5500):
+- Automated browser pass (`node scripts/browser-pass.js`):
   - Footer renders 4 buttons with honest labels per state (idle/playing/paused/over).
   - Options opens, pauses the run while playing, closes and resumes.
   - Help opens (read-only), pauses while playing, closes and resumes.

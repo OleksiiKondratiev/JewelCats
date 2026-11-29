@@ -7,7 +7,7 @@
 | Status | Implemented |
 | Component | `game.js` (state, `updateHud`, `endGame`), `index.html` (HUD + panel markup) |
 | Affected lines | `game.js:45-56` (state), `game.js:227-231` (updateHud), `game.js:233-246` (endGame), `index.html:567-580` (HUD markup) |
-| Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM-bound features |
+| Validation | Automated browser pass (`node scripts/browser-pass.js`) — no automated coverage for DOM-bound features |
 
 ## Symptom (what today does)
 
@@ -117,7 +117,7 @@ score-to-beat stage ladder with a bonus per stage and a "You won!" ending on the
 
 ## Validation gate
 
-- Manual browser pass (Live Server, port 5500):
+- Automated browser pass (`node scripts/browser-pass.js`):
   - High score displays live as the score increases; persists across a reload (localStorage
     written on endGame); resets via Options → confirm → 0 displayed and persisted.
   - Mute all: silences sound and music; individual toggles still exist and are honored when

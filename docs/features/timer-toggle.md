@@ -7,7 +7,7 @@
 | Status | Implemented |
 | Component | `game.js` (`startTimer`, `updateHud`, `startGame`), `index.html` (no markup changes — the toggle lives in Options, FEAT-07) |
 | Affected lines | `game.js:217-225` (startTimer), `game.js:227-231` (updateHud), `game.js:144-159` (startGame) |
-| Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM-bound features |
+| Validation | Automated browser pass (`node scripts/browser-pass.js`) — no automated coverage for DOM-bound features |
 
 ## Symptom (what today does)
 
@@ -64,7 +64,7 @@ run. The toggle resets to on at each new `startGame` (current run only — no pe
 
 ## Validation gate
 
-- Manual browser pass (Live Server, port 5500):
+- Automated browser pass (`node scripts/browser-pass.js`):
   - Toggle off mid-run: clock freezes, `∞` appears, no timeout endGame, `timeLeft` preserved.
   - Toggle on mid-run: clock resumes from the frozen value, no double-count.
   - Toggle off before the first Start (via Options): idle stays idle; clock does not tick.

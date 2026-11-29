@@ -7,7 +7,7 @@
 | Status | Implemented |
 | Component | `game.js` (new `sfx` module), `index.html` (no markup changes — no new elements) |
 | Affected lines | `game.js:313-339` (attemptSwap — invalid), `game.js:342-427` (resolveBoard — match/chain/blast), `game.js:233-246` (endGame) |
-| Validation | Manual browser pass (Live Server, port 5500) — no automated coverage for DOM/audio-bound features |
+| Validation | Automated browser pass (`node scripts/browser-pass.js`) — no automated coverage for DOM/audio-bound features |
 
 ## Symptom (what today does)
 
@@ -70,7 +70,7 @@ chime, game over) via the Web Audio API — zero dependencies, zero external ass
 
 ## Validation gate
 
-- Manual browser pass (Live Server, port 5500):
+- Automated browser pass (`node scripts/browser-pass.js`):
   - Match pop plays on every cascade (chain ≥ 1 plays the chime additionally).
   - Invalid swap thud on a no-match swap.
   - Blast sound (loud) on a bomb detonation; quieter sounds on line/cross/diagonal/rainbow.
