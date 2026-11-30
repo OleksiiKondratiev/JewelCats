@@ -254,13 +254,14 @@
     };
   })();
 
-  // ---- Background music (FEAT-05): procedural chiptune loop, zero assets ----
-  // A small generative step-sequencer on the shared AudioContext. A triangle
-  // bassline (one note per 4 steps) + a square-wave melody (sparse 16-step loop),
-  // each note an oscillator + gain envelope — no samples, no fetches. The loop
-  // advances via a pending setTimeout; every start/pause/resume/stop is guarded
-  // by `playing` so a stale timer can never fire after endGame.
-  // `enabled` persists across games (FEAT-10) — never reset by startGame.
+  // ---- Background music (FEAT-05/14): procedural chiptune loop, zero assets ----
+  // A three-voice generative step-sequencer on the shared AudioContext: a triangle
+  // bassline (one note per 4 steps, root → fifth → octave), a square-wave melody
+  // (bouncy arc with a playful "mew" riff — a short descending/ascending run),
+  // and a third high-triangle sparkle voice on off-beats. Each note is an oscillator
+  // + gain envelope — no samples, no fetches. The loop advances via a pending setTimeout;
+  // every start/pause/resume/stop is guarded by `playing` so a stale timer can never
+  // fire after endGame. `enabled` persists across games (FEAT-10) — never reset by startGame.
   const music = (() => {
     let enabled = true;
     let muted = false;
@@ -269,16 +270,25 @@
     let timeoutId = null;
 
     const STEPS = 16;
-    const STEP_MS = 180;
-    // 16-step loop; frequencies in Hz, null = silence.
+    const STEP_MS = 120;
+    // 16-step loop; frequencies in Hz, null = silence. A bouncy arc
+    // (C5 → D5 → E5 peak → D5 → C5) with a playful "mew" riff (A5 → F5 → A5)
+    // and a bright C6 top.
     const MELODY = [
-      440.00, null, 523.25, null,
-      587.33, null, 523.25, null,
-      440.00, null, 392.00, null,
-      523.25, 587.33, 659.25, null
+      523.25, null, 587.33, null,
+      659.25, null, 587.33, null,
+      523.25, 880.00, 698.46, 880.00,
+      1046.50, 880.00, null, null
     ];
-    // One bass note every 4 steps (4 bars): A2, C3, G2, D3
-    const BASS = [110.00, 130.81, 98.00, 146.83];
+    // One bass note every 4 steps (4 bars): A2 root → E3 fifth → A3 octave → E3 fifth
+    const BASS = [110.00, 165.00, 220.00, 165.00];
+    // Third voice: high triangle sparkle blips on off-beats (odd steps)
+    const SPARKLE = [
+      null, 1318.51, null, 1567.98,
+      null, 1318.51, null, 1760.00,
+      null, 1318.51, null, 1567.98,
+      null, 1318.51, null, 1567.98
+    ];
 
     function playNote(freq, type, duration, volume) {
       if (muted) return;   // unified mute (FEAT-08) — silence everything
@@ -304,7 +314,9 @@
       const i = step % STEPS;
       if (i % 4 === 0) playNote(BASS[Math.floor(i / 4) % BASS.length], 'triangle', 0.16, 0.18);
       const m = MELODY[i];
-      if (m) playNote(m, 'square', 0.14, 0.07);
+      if (m) playNote(m, 'square', 0.12, 0.07);
+      const s = SPARKLE[i];
+      if (s) playNote(s, 'triangle', 0.09, 0.045);
       step = (i + 1) % STEPS;
       timeoutId = setTimeout(() => {
         if (!playing) return;

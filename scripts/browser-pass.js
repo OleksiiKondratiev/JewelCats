@@ -255,6 +255,8 @@ async function main() {
   check('HUD initial values', hud.moves === '20' && hud.score === '0', `moves=${hud.moves} score=${hud.score} timer=${hud.timer}`);
   const freshStage = await evaluate(`document.getElementById('stage')?.textContent`);
   check('FEAT-13: fresh game shows Stage 1 / 4', freshStage === 'Stage 1 / 4', `stage=${freshStage}`);
+  const musicOn = await evaluate(`document.getElementById('music-toggle')?.checked`);
+  check('FEAT-14: music toggle is enabled on a fresh game (music loop armed)', musicOn === true, `checked=${musicOn}`);
   const shotBoot = await capture('boot');
   console.log(`  screenshot: ${shotBoot}`);
 
