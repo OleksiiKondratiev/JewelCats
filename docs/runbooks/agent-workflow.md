@@ -27,6 +27,9 @@ level of quality, keeping everything simple, predictable and clear.
 | HUD, options, help, menus, input, CSS, board-fit | `ui-ux` |
 | sprites, assets, board visuals, effects, glow | `graphics` |
 | sfx, music, audio bus, themes, mute/pause | `sound-music` |
+| bug diagnosis (tight loop → fix) | `diagnosing-bugs` |
+| PR body (evidence, merge danger) | `pr` |
+| end-of-session environment improvement | `retro` |
 | anything shippable | `code-quality` |
 
 Skills are explicit-invocation (`disable-model-invocation: true`) — the agent invokes the
@@ -47,8 +50,8 @@ routed skill on purpose, not on a timer. This keeps token spend minimal.
 - Minimal context: read only what the task needs; reuse findings; never re-verify what a gate
   already proved.
 - No reasoning dumps, no over-thinking: answer directly, do the work, stop when the gate is green.
-- Explicit-invocation skills: `grill-me`, `game-dev-workflow`, `code-quality`, `ui-ux`,
-  `graphics`, `sound-music`. Nothing auto-fires during a coding session.
+- Explicit-invocation: every tracked skill is `disable-model-invocation: true` — nothing auto-fires
+  during a coding session.
 - One planning round, then autonomous development. Do not interrupt the human mid-task for
   decisions that have a clear repo-native default.
 
@@ -61,7 +64,7 @@ routed skill on purpose, not on a timer. This keeps token spend minimal.
 ## Hooks (tracked in `.githooks/`)
 
 - `pre-commit`: unit suite + skills-verify (fast, seconds)
-- `pre-push`: + repro harness
+- `pre-push`: + repro harness + security scan
 
 Hooks stay fast and local. The browser pass lives in CI, never in a local hook (it needs a
 served game).

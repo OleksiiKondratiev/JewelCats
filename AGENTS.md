@@ -101,6 +101,9 @@ predictable and clear. Full source of truth: [`docs/runbooks/agent-workflow.md`]
 | HUD, options, help, menus, input, CSS, board-fit | `ui-ux` |
 | sprites, assets, board visuals, effects, glow | `graphics` |
 | sfx, music, audio bus, themes, mute/pause | `sound-music` |
+| bug diagnosis (tight loop → fix) | `diagnosing-bugs` |
+| PR body (evidence, merge danger) | `pr` |
+| end-of-session environment improvement | `retro` |
 | anything shippable | `code-quality` |
 
 Skills are explicit-invocation (`disable-model-invocation: true`) — invoke on purpose, not on a

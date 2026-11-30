@@ -19,7 +19,7 @@ personal, machine-specific config and is git-ignored, so a fresh clone has none.
 | `docs/bugs/` | Bug / work-item tracker + repro harness |
 | `docs/runbooks/` | Operational procedures (agent skill provenance, refresh, hygiene gate, game-developer workflow) |
 | `AGENTS.md` | Instructions for AI coding agents — commands, conventions, validation gate |
-| `.agents/skills/` | Agent skills: `validate-change`, `security-review`, `work-item`, `game-dev-workflow`, `code-quality`, `ui-ux`, `graphics`, `sound-music`, `grill-me` |
+| `.agents/skills/` | Agent skills: 8 repo-owned + 4 externally sourced (`grill-me`, `diagnosing-bugs`, `pr`, `retro`), pinned in `skills-lock.json` |
 | `.githooks/` | Tracked git hooks: `pre-commit` (fast gate) + `pre-push` (full local gate) — see `scripts/setup-hooks.sh` |
 | `.github/workflows/ci.yml` | CI pipeline: unit, repro, skills-verify, security scan, browser pass |
 
