@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-15 |
 | Item | #10 — make the sound effects more elaborate |
-| Status | Open |
+| Status | Done (1467769) |
 | Component | `game.js` (`sfx` module) |
 | Affected lines | `game.js` (sfx module) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) — visual/console check |
