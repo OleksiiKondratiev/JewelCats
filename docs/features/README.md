@@ -2,7 +2,8 @@
 
 Plans for the eight requested improvements (items 1–6 and 8, plus the Options/Help menu layout
 addition). Each file is an independent plan — one feature per doc — grounded in the current
-engine/game code. FEAT-01 and FEAT-02 have shipped (2026-11-28); the rest are plans.
+engine/game code. FEAT-01 through FEAT-08 are implemented (2026-11-28); FEAT-09 through
+FEAT-17 are done (2026-11-29/30).
 
 ## Board
 
@@ -11,11 +12,11 @@ engine/game code. FEAT-01 and FEAT-02 have shipped (2026-11-28); the rest are pl
 | [FEAT-01](visual-match-effects.md) | Visual / feedback effects on matches | #1 | **Implemented** | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
 | [FEAT-02](matching-types.md) | Richer matching types (diagonal + T/L) | #2 | **Implemented** | `engine.js`, `game.js` | Unit suite + `repro.js` | — |
 | [FEAT-03](special-gems.md) | New special-gem mechanics (cross / diagonal / rainbow) | #3 | **Implemented** | `engine.js`, `game.js` | Unit suite + `repro.js` | — |
-| [FEAT-04](sound-effects.md) | Procedural sound effects (Web Audio) | #4 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
-| [FEAT-05](background-music.md) | Procedural background music (Web Audio) | #5 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
-| [FEAT-06](timer-toggle.md) | Timer on/off toggle (live) | #6 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
-| [FEAT-07](options-help.md) | Separate Options & Help menus + screen layout | Menu addition | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
-| [FEAT-08](other-improvements.md) | High score, unified mute, score-to-beat stages | #8 | Planned | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-04](sound-effects.md) | Procedural sound effects (Web Audio) | #4 | **Implemented** | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-05](background-music.md) | Procedural background music (Web Audio) | #5 | **Implemented** | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-06](timer-toggle.md) | Timer on/off toggle (live) | #6 | **Implemented** | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-07](options-help.md) | Separate Options & Help menus + screen layout | Menu addition | **Implemented** | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
+| [FEAT-08](other-improvements.md) | High score, unified mute, score-to-beat stages | #8 | **Implemented** | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | — |
 | [FEAT-09](combined-start-button.md) | One combined Start/Pause/New-Game button (footer) | #2 | Done (f3af676) | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#32](https://github.com/OleksiiKondratiev/JewelCats/issues/32) |
 | [FEAT-10](options-persistence.md) | Options persist across games; timer no longer reset on new game | #3 | **Done (d0468a3)** | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#24](https://github.com/OleksiiKondratiev/JewelCats/issues/24) |
 | [FEAT-11](mute-all-sync.md) | Mute-all untoggles Sound + Music (both ways) | #4 | **Done (632a2e2)** | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#26](https://github.com/OleksiiKondratiev/JewelCats/issues/26) |
