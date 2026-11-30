@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-16 |
 | Item | #11 — add a max-moves slider to Options: 10 / 20 / 40 → off (indefinite) |
-| Status | Open |
+| Status | Done (1825ff0) |
 | Component | `index.html` (Options panel), `game.js` (`moves` state, `startGame`, HUD) |
 | Affected lines | `index.html` (Options panel), `game.js` (`moves`, `START_MOVES`, HUD moves cell) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) |
