@@ -808,6 +808,83 @@
       margin-top: 3px;
     }
 
+    /* Help menu pictures (FEAT-17) — cat grid + live special demos. The demo
+       cells reuse the board's .gem/.special classes (rendered by game.js) so
+       the symbols are pixel-identical to the board. */
+    .help-section {
+      text-align: left;
+    }
+
+    .help-section > strong {
+      display: block;
+      font-size: 11px;
+      color: #fff;
+      letter-spacing: 0.4px;
+      text-shadow: 0 0 10px var(--neon-pink);
+      margin-bottom: 6px;
+    }
+
+    .help-cat-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+    }
+
+    .help-cat {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .help-cat img {
+      width: 32px;
+      height: 32px;
+      image-rendering: pixelated;
+    }
+
+    .help-cat span {
+      font-size: 8px;
+      opacity: 0.8;
+      text-transform: capitalize;
+    }
+
+    .help-demo-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px 6px;
+    }
+
+    .help-demo {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .help-demo-cell {
+      position: relative;
+      width: 44px;
+      height: 44px;
+    }
+
+    .help-demo-cell .gem {
+      cursor: default;
+      pointer-events: none;
+    }
+
+    .help-demo-cell .gem:hover,
+    .help-demo-cell .gem:active {
+      transform: none;
+    }
+
+    .help-demo > span {
+      font-size: 9px;
+      line-height: 1.3;
+      opacity: 0.85;
+      text-align: center;
+    }
+
     /* Options rows (FEAT-04/05/06/08 wire these up) — flex label/checkbox pair. */
     .option-row {
       display: flex;
@@ -1038,6 +1115,14 @@
           <div class="menu-panel hidden" id="help-panel">
             <div class="menu-body">
               <h2>? Help</h2>
+              <div class="help-section">
+                <strong>What you're playing</strong>
+                <div class="help-cat-grid" id="help-cat-grid"></div>
+              </div>
+              <div class="help-section">
+                <strong>Specials</strong>
+                <div class="help-demo-grid" id="help-demo-grid"></div>
+              </div>
               <div class="help-rule">
                 <strong>How to play</strong>
                 <ul>

@@ -425,6 +425,56 @@
     }
   }
 
+  // ---- Help menu pictures (FEAT-17) ----
+  // The six cat PNGs (what you're playing) and one live-rendered demo per special
+  // (same .gem markup the board uses, via renderGem, so the symbols are
+  // pixel-identical). Names come from the same CAT_IMAGES order as the board.
+  const HELP_CAT_NAMES = ['red', 'yellow', 'green', 'blue', 'purple', 'orange'];
+  const HELP_SPECIALS = [
+    { special: 'line', dir: 'h', label: 'Line (h)' },
+    { special: 'line', dir: 'v', label: 'Line (v)' },
+    { special: 'bomb', dir: null, label: 'Bomb' },
+    { special: 'diagonal', dir: 'd+', label: 'Diagonal ↘' },
+    { special: 'diagonal', dir: 'd-', label: 'Diagonal ↗' },
+    { special: 'cross', dir: null, label: 'Cross' },
+    { special: 'rainbow', dir: null, label: 'Rainbow' }
+  ];
+  function renderHelpDemos() {
+    const catGrid = document.getElementById('help-cat-grid');
+    const demoGrid = document.getElementById('help-demo-grid');
+    if (catGrid && !catGrid.dataset.rendered) {
+      catGrid.dataset.rendered = '1';
+      for (let t = 0; t < CAT_IMAGES.length; t++) {
+        const item = document.createElement('div');
+        item.className = 'help-cat';
+        const img = document.createElement('img');
+        img.src = `cats/62px/${CAT_IMAGES[t]}`;
+        img.alt = HELP_CAT_NAMES[t];
+        const caption = document.createElement('span');
+        caption.textContent = HELP_CAT_NAMES[t];
+        item.appendChild(img);
+        item.appendChild(caption);
+        catGrid.appendChild(item);
+      }
+    }
+    if (demoGrid && !demoGrid.dataset.rendered) {
+      demoGrid.dataset.rendered = '1';
+      for (const spec of HELP_SPECIALS) {
+        const item = document.createElement('div');
+        item.className = 'help-demo';
+        const cell = document.createElement('div');
+        cell.className = 'help-demo-cell';
+        // Reuse the board's renderGem — the demo is a live gem, not a static image.
+        cell.appendChild(renderGem({ type: 0, special: spec.special, dir: spec.dir, id: 0 }, 0, 0));
+        const caption = document.createElement('span');
+        caption.textContent = spec.label;
+        item.appendChild(cell);
+        item.appendChild(caption);
+        demoGrid.appendChild(item);
+      }
+    }
+  }
+
   function renderGem(gem, r, c, animate) {
     const el = document.createElement('div');
     el.className = `gem g${gem.type}` + (gem.special ? ' special' : '') + (animate ? ' fall' : '');
@@ -1143,6 +1193,7 @@
   gemSeq = 0;
   buildBoard();
   renderBoard();
+  renderHelpDemos();
   updateHud();
   moves = maxMoves ?? Infinity;
   timeLeft = START_TIME;

@@ -295,7 +295,7 @@ async function main() {
     const b = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${target.r + 1}"][data-c="${target.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     await clickAt(a.x, a.y);
     await sleep(140);
-    const selected = await evaluate(`document.querySelectorAll('.gem.selected').length`);
+    const selected = await evaluate(`document.querySelectorAll('.cell .gem.selected').length`);
     check('gem selected on tap', selected === 1, `selected=${selected}`);
     await clickAt(b.x, b.y);
     await sleep(700);
@@ -366,6 +366,32 @@ async function main() {
     pick = await findSpecialPick();
   }
 
+  // Poll for the first live special rendered in the board. Scoped to .cell .special so
+  // the Help panel demo cells are never mistaken for the live board. Returns the class
+  // string + diagonal slope evidence, or null on timeout — an honest miss.
+  const specialPoll = async (timeoutMs = 1800) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < timeoutMs) {
+      const s = await evaluate(`(() => {
+        const el = document.querySelector('.cell .special');
+        if (!el) return null;
+        const cls = [...el.classList].filter((c) => /special|line-h|line-v/.test(c)).join(',');
+        const isDiag = el.classList.contains('diagonal-special');
+        const slopeClass = isDiag ? (el.classList.contains('d-plus') ? 'd+' : el.classList.contains('d-minus') ? 'd-' : null) : null;
+        let sin = null;
+        if (isDiag) {
+          const t = getComputedStyle(el, '::before').transform;
+          const m = t.match(/matrix\\(([^)]+)\\)/);
+          sin = m ? +m[1].split(',')[1] : null;
+        }
+        return { cls, slopeClass, sin };
+      })()`);
+      if (s && s.cls) return s;
+      await sleep(120);
+    }
+    return null;
+  };
+
   if (pick) {
     console.log(`  chosen swap: (${pick.r},${pick.c}) <-> (${pick.r2},${pick.c2}) -> spawns ${pick.spawn}`);
     const a = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${pick.r}"][data-c="${pick.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
@@ -373,32 +399,28 @@ async function main() {
     await clickAt(a.x, a.y);
     await sleep(140);
     await clickAt(b.x, b.y);
-    await waitForBoardStable();   // let the cascade (special spawn) settle before reading the board
-    const found = await evaluate(`(() => {
-      const specials = [...document.querySelectorAll('.special')].map((g) => [...g.classList].filter((c) => /special|line-h|line-v/.test(c)).join(','));
-      return { specials, cells: document.querySelectorAll('.cell').length, gems: document.querySelectorAll('.gem').length };
-    })()`);
-    const shotSpecial = await capture('special');
-    console.log(`  screenshot: ${shotSpecial}`);
-    const seen = (found.specials || []).some((s) => s.includes(pick.spawn));
-    check(`FEAT-03 special rendered (${pick.spawn})`, seen, (found.specials || []).join(' | ') || 'none visible');
-    check('board intact after special spawn', found.cells === 64 && found.gems > 0, `cells=${found.cells} gems=${found.gems}`);
+    // Poll the live board for the special right after the swap — it renders in the
+    // first resolution, before later cascades can consume it. The engine-backed pick
+    // tells us the spawn type; this proves the LIVE DOM actually rendered it.
+    const special = await specialPoll();
+    const seen = special && special.cls && special.cls.includes(pick.spawn);
+    check(`FEAT-03 special rendered (${pick.spawn})`, !!seen, special ? special.cls : 'none visible');
 
     // BUG-018: the diagonal slope bar must match the engine blast path.
     // d+ (slope +1, NW→SE) renders "\" (rotate(-45deg), sin<0); d- (NE→SW) renders "/" (rotate(45deg), sin>0).
     if (pick.spawn === 'diagonal') {
-      const slope = await evaluate(`(() => {
-        const gem = document.querySelector('.diagonal-special');
-        if (!gem) return null;
-        const slopeClass = gem.classList.contains('d-plus') ? 'd+' : gem.classList.contains('d-minus') ? 'd-' : null;
-        const t = getComputedStyle(gem, '::before').transform;
-        const m = t.match(/matrix\\(([^)]+)\\)/);
-        const sin = m ? +m[1].split(',')[1] : null;
-        return { slopeClass, sin };
-      })()`);
-      const slopeOk = !!(slope && slope.slopeClass && (slope.slopeClass === 'd+' ? slope.sin < 0 : slope.sin > 0));
-      check('diagonal slope bar matches engine slope (BUG-018)', slopeOk, slope ? `${slope.slopeClass} sin=${slope.sin?.toFixed(3) ?? slope.sin}` : 'no diagonal gem');
+      const slopeOk = !!(special && special.slopeClass && (special.slopeClass === 'd+' ? special.sin < 0 : special.sin > 0));
+      check('diagonal slope bar matches engine slope (BUG-018)', slopeOk, special ? `${special.slopeClass} sin=${special.sin?.toFixed(3) ?? special.sin}` : 'no diagonal gem');
     }
+
+    const shotSpecial = await capture('special');
+    console.log(`  screenshot: ${shotSpecial}`);
+
+    await waitForBoardStable();   // let the full cascade settle
+    const found = await evaluate(`(() => {
+      return { cells: document.querySelectorAll('.cell').length, gems: document.querySelectorAll('.cell .gem').length };
+    })()`);
+    check('board intact after special spawn', found.cells === 64 && found.gems > 0, `cells=${found.cells} gems=${found.gems}`);
   } else {
     check('FEAT-03 special rendered (cross/diagonal/rainbow)', false, 'no candidate swap found on the current board');
   }
@@ -499,7 +521,7 @@ async function main() {
     await clickAt(b.x, b.y);
     await waitForBoardStable();   // let the swap-back settle (180ms guard)
     const movesAfter = await evaluate(`document.getElementById('moves')?.textContent`);
-    const gemsAfter = await evaluate(`document.querySelectorAll('.gem').length`);
+    const gemsAfter = await evaluate(`document.querySelectorAll('.cell .gem').length`);
     check('FEAT-15: invalid swap fires invalid path, board unchanged', movesBefore === movesAfter && gemsAfter === 64, `moves=${movesBefore}->${movesAfter} gems=${gemsAfter}`);
   } else {
     check('FEAT-15: invalid swap fires invalid path, board unchanged', false, 'no no-match adjacent swap candidate found on the current board');
@@ -529,6 +551,20 @@ async function main() {
     await sleep(400);
     const helpState = await evaluate(`(() => ({ helpHidden: document.getElementById('help-panel')?.classList.contains('hidden') }))()`);
     check('Help menu opens', helpState && !helpState.helpHidden, helpState ? `helpHidden=${helpState.helpHidden}` : 'no help panel');
+
+    // FEAT-17: Help shows six cat pictures and one live special demo per special.
+    const helpPics = await evaluate(`(() => ({
+      cats: document.getElementById('help-cat-grid')?.querySelectorAll('.help-cat').length ?? 0,
+      catImgs: [...(document.getElementById('help-cat-grid')?.querySelectorAll('.help-cat img') ?? [])].map(i => i.getAttribute('alt')),
+      demos: document.getElementById('help-demo-grid')?.querySelectorAll('.help-demo').length ?? 0,
+      demoImgs: document.getElementById('help-demo-grid')?.querySelectorAll('.help-demo .gem img').length ?? 0,
+      demoClasses: [...(document.getElementById('help-demo-grid')?.querySelectorAll('.help-demo .gem') ?? [])].map(g => g.className)
+    }))()`);
+    check('FEAT-17: Help shows six cat pictures with captions', helpPics && helpPics.cats === 6 && helpPics.catImgs.length === 6, helpPics ? `cats=${helpPics.cats} imgs=${helpPics.catImgs.length}` : 'no help cats');
+    const expectedDemos = ['line-h', 'line-v', 'bomb-special', 'diagonal-special d-plus', 'diagonal-special d-minus', 'cross-special', 'rainbow-special'];
+    const demosOk = helpPics && helpPics.demos === 7 && helpPics.demoImgs === 7 && expectedDemos.every((c, i) => (helpPics.demoClasses[i] || '').includes(c));
+    check('FEAT-17: Help shows live special demos (line h/v, bomb, diagonal ×2, cross, rainbow)', demosOk, helpPics ? `demos=${helpPics.demos} imgs=${helpPics.demoImgs}` : 'no help demos');
+
     const closeHelp = await evaluate(`(() => { const el = document.getElementById('help-close-btn'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     if (closeHelp) {
       await clickAt(closeHelp.x, closeHelp.y);
