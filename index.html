@@ -860,6 +860,35 @@
   }
   .option-row small { color: #b0a5cc; font-size: 0.8rem; }
 
+  /* FEAT-16: max-moves slider — four stops (10 / 20 / 40 / ∞). */
+  .slider-row {
+    flex-wrap: wrap;
+    padding: 0.6rem 0.75rem;
+  }
+  .slider-row input[type='range'] {
+    flex: 1 1 100%;
+    width: 100%;
+    accent-color: #a78bfa;
+    cursor: pointer;
+    margin: 0.1rem 0 0.2rem;
+  }
+  .slider-row .slider-value {
+    color: #8ee6ff;
+    font-weight: 700;
+    font-size: 1rem;
+    min-width: 2.2rem;
+    text-align: right;
+  }
+  .slider-ticks {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 0.6rem;
+    margin: -0.4rem 0 0.2rem;
+    color: #b0a5cc;
+    font-size: 0.7rem;
+  }
+  .slider-ticks span:last-child { color: #8ee6ff; }
+
     .menu-close {
       font-family: inherit;
       font-size: 12px;
@@ -996,6 +1025,12 @@
                 <input type="checkbox" id="mute-all-toggle" />
                 <span>🔇 Mute all <small>Silences sound and music at once — a master switch</small></span>
               </label>
+              <label class="option-row slider-row" for="max-moves-slider">
+                <input type="range" id="max-moves-slider" min="0" max="3" step="1" value="1" />
+                <span>🎮 Moves <small>Caps the number of moves per run — off runs forever</small></span>
+                <span class="slider-value" id="max-moves-value">20</span>
+              </label>
+              <div class="slider-ticks" aria-hidden="true"><span>10</span><span>20</span><span>40</span><span>∞</span></div>
               <button class="reset-btn" id="reset-high-score-btn" type="button">🗑 Reset high score</button>
             </div>
             <button class="menu-close" id="options-close-btn">✕ Close</button>

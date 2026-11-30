@@ -9,8 +9,10 @@
   // ---- Config ----
   const SIZE = 8;                 // 8x8 grid
   const GEM_TYPES = 6;            // number of jewel colors
-  const START_MOVES = 20;
   const START_TIME = 60;
+  // FEAT-16: max moves per run — chosen in Options (10 / 20 / 40 / off).
+  // `null` = no limit (off). Default 20. Persists across runs (not per-run).
+  let maxMoves = 20;
   // ---- Scoring rule (single, documented here; engine.js scoreFor() is the implementation) ----
   // points = clearedCells × MATCH_BASE × (1 + chain × CHAIN_BONUS / 100)
   // `clearedCells` = the size of clearAll (the set actually removed):
@@ -67,6 +69,8 @@
   const optionsCloseBtn = document.getElementById('options-close-btn');
   const helpCloseBtn = document.getElementById('help-close-btn');
   const timerToggle = document.getElementById('timer-toggle');
+  const maxMovesSlider = document.getElementById('max-moves-slider');
+  const maxMovesValue = document.getElementById('max-moves-value');
   const soundToggle = document.getElementById('sound-toggle');
   const musicToggle = document.getElementById('music-toggle');
   const muteAllToggle = document.getElementById('mute-all-toggle');
@@ -505,7 +509,7 @@
     sfx.unlock();              // FEAT-04: create/resume the AudioContext on the Start gesture
     stageIndex = 0;               // per-run ladder — resets on every new game (FEAT-08)
     score = 0;
-    moves = START_MOVES;
+    moves = maxMoves ?? Infinity;
     timeLeft = START_TIME;
     selected = null;
     busy = false;
@@ -618,7 +622,7 @@
     music.resume();             // FEAT-05: re-arm the loop from the current step
     updateButtons();
     if (findMatches().matched.size === 0) {
-      if (moves <= 0) {
+      if (maxMoves !== null && moves <= 0) {
         setTimeout(() => {
           if (state === 'playing') endGame('🚫 Out of moves!');
         }, 300);
@@ -661,7 +665,7 @@
 
   function updateHud() {
     scoreEl.textContent = score;
-    movesEl.textContent = moves;
+    movesEl.textContent = moves === Infinity ? '∞' : moves;
     timerEl.textContent = timerEnabled ? timeLeft : '∞';
     highScoreEl.textContent = highScore;
     stageEl.textContent = stageIndex === 0 ? `Stage 1 / ${STAGE_LADDER.length}` : `Stage ${Math.min(stageIndex + 1, STAGE_LADDER.length)} / ${STAGE_LADDER.length}`;
@@ -789,7 +793,7 @@
       // no more matches
       busy = false;
       const myRun = runId;
-      if (moves <= 0) {
+      if (maxMoves !== null && moves <= 0) {
         setTimeout(() => {
           if (myRun !== runId) return;   // paused / over — never end the game
           endGame('🚫 Out of moves!');
@@ -1043,6 +1047,20 @@
     updateHud();
   });
 
+  // Max-moves slider (FEAT-16): four stops — 10 / 20 / 40 / off (∞). Persists
+  // across runs (module-level state, not per-run); applies to the next fresh run.
+  const MAX_MOVES_STOPS = [10, 20, 40, null];
+  function applyMaxMoves() {
+    maxMoves = MAX_MOVES_STOPS[+maxMovesSlider.value];
+    maxMovesValue.textContent = maxMoves === null ? '∞' : maxMoves;
+  }
+  maxMovesSlider.addEventListener('input', applyMaxMoves);
+  function syncMaxMoves() {
+    maxMovesSlider.value = String(MAX_MOVES_STOPS.indexOf(maxMoves));
+    maxMovesValue.textContent = maxMoves === null ? '∞' : maxMoves;
+  }
+  applyMaxMoves();   // reflect the default stop on boot
+
   // Sound toggle (FEAT-04): flips the procedural sound layer on/off. Persists
   // across runs (not per-run) — the master sound control alongside the timer.
   soundToggle.addEventListener('change', () => {
@@ -1107,6 +1125,7 @@
     soundToggle.checked = sfx.isEnabled();
     musicToggle.checked = music.isEnabled();
     muteAllToggle.checked = muteAll;
+    syncMaxMoves();
   }
 
   // Close via the button inside each panel, via the Esc key, or by clicking the
@@ -1125,7 +1144,7 @@
   buildBoard();
   renderBoard();
   updateHud();
-  moves = START_MOVES;
+  moves = maxMoves ?? Infinity;
   timeLeft = START_TIME;
   updateHud();
   updateButtons();

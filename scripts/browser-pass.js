@@ -623,7 +623,7 @@ async function main() {
     await clickAt(descOpts.x, descOpts.y);
     await sleep(400);
     const descState = await evaluate('(() => { const panel = document.getElementById(\'options-panel\'); if (!panel) return null; const smalls = Array.from(panel.querySelectorAll(\'small\')); const subtitle = panel.querySelector(\'p\'); return { count: smalls.length, parenthetical: smalls.filter(s => s.textContent.includes(\'(\')).length, subtitle: subtitle ? subtitle.textContent.trim() : "" }; })()');
-    check('FEAT-12: every option row shows a sentence', descState && descState.count === 4, descState ? `count=${descState.count}` : 'no state');
+    check('FEAT-12: every option row shows a sentence', descState && descState.count === 5, descState ? `count=${descState.count}` : 'no state');
     check('FEAT-12: no parentheticals remain', descState && descState.parenthetical === 0, descState ? `parentheticals=${descState.parenthetical}` : 'no state');
     check('FEAT-12: header subtitle removed', descState && descState.subtitle === '', descState ? `subtitle="${descState.subtitle}"` : 'no state');
     const closeDesc = await boxCenter('options-close-btn');
@@ -631,6 +631,107 @@ async function main() {
   }
 
 
+  // ---- Max-moves slider (FEAT-16): four stops, fresh-game count, ∞ exhaustion ----
+  // Honest, bounded: real track clicks drive the slider through all four stops
+  // (10 → 20 → 40 → ∞ → back to 20); a fresh game started after the slider is set
+  // shows the chosen limit (10) — and after a reload, ∞; at ∞ a real valid swap
+  // leaves the HUD at ∞ (the exhaustion path never fires). A full 10-move
+  // depletion is not exercised (bounded) — the limited fresh-game count and the
+  // ∞-holds-forever behavior are.
+  console.log('\n=== max-moves slider (FEAT-16) ===');
+  await cdp.send('Page.navigate', { url: URL });
+  await sleep(2500);
+  const opts16 = await boxCenter('options-btn');
+  if (opts16) {
+    await clickAt(opts16.x, opts16.y);
+    await sleep(400);
+    const geo = await evaluate(`(() => { const el = document.getElementById('max-moves-slider'); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, width: r.width, y: r.top + r.height / 2 }; })()`);
+    const stopLabels = ['10', '20', '40', '∞'];
+    let cycleOk = true;
+    for (let i = 0; i < 4; i++) {
+      const x = geo.left + ((i + 0.5) / 4) * geo.width;
+      await clickAt(x, geo.y);
+      await sleep(180);
+      const label = await evaluate(`document.getElementById('max-moves-value')?.textContent`);
+      if (label !== stopLabels[i]) { cycleOk = false; console.log(`  stop ${i}: label=${label} expected=${stopLabels[i]}`); }
+    }
+    await clickAt(geo.left + (1.5 / 4) * geo.width, geo.y);   // back to 20
+    await sleep(180);
+    const backLabel = await evaluate(`document.getElementById('max-moves-value')?.textContent`);
+    check('FEAT-16: slider stops 10 → 20 → 40 → ∞ and back reflect in the label', cycleOk && backLabel === '20', cycleOk ? `label=${backLabel}` : 'stop read failed');
+    await clickAt(geo.left + (0.5 / 4) * geo.width, geo.y);   // 10 for the fresh limited game
+    await sleep(180);
+    const label10 = await evaluate(`document.getElementById('max-moves-value')?.textContent`);
+    const close16 = await boxCenter('options-close-btn');
+    if (close16) { await clickAt(close16.x, close16.y); await sleep(350); }
+    const start16 = await boxCenter('start-pause-btn');
+    if (start16) { await clickAt(start16.x, start16.y); await sleep(800); }
+    const moves10 = await evaluate(`document.getElementById('moves')?.textContent`);
+    check('FEAT-16: fresh game starts with the chosen limit (10)', label10 === '10' && moves10 === '10', `label=${label10} hud=${moves10}`);
+    // unbounded fresh game: reload, set to ∞, fresh start, one real valid swap
+    await cdp.send('Page.navigate', { url: URL });
+    await sleep(2500);
+    const opts16b = await boxCenter('options-btn');
+    if (opts16b) {
+      await clickAt(opts16b.x, opts16b.y);
+      await sleep(400);
+      const geoB = await evaluate(`(() => { const el = document.getElementById('max-moves-slider'); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, width: r.width, y: r.top + r.height / 2 }; })()`);
+      await clickAt(geoB.left + (3.5 / 4) * geoB.width, geoB.y);
+      await sleep(180);
+      const labelInf = await evaluate(`document.getElementById('max-moves-value')?.textContent`);
+      const close16b = await boxCenter('options-close-btn');
+      if (close16b) { await clickAt(close16b.x, close16b.y); await sleep(350); }
+      const start16b = await boxCenter('start-pause-btn');
+      if (start16b) { await clickAt(start16b.x, start16b.y); await sleep(800); }
+      const movesInf = await evaluate(`document.getElementById('moves')?.textContent`);
+      const pickInf = await evaluate(`(() => {
+        const E = window.JewelEngine;
+        const cells = [...document.querySelectorAll('.cell')];
+        if (!cells.length) return null;
+        const size = Math.max(...cells.map((c) => +c.dataset.r)) + 1;
+        const grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+        for (const cell of cells) {
+          const m = cell.querySelector('.gem img')?.getAttribute('alt')?.match(/Cat type ([0-9]+)/);
+          if (!m) return null;
+          grid[+cell.dataset.r][+cell.dataset.c] = { type: +m[1] };
+        }
+        let best = null;
+        for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+          for (const [dr, dc] of [[0, 1], [1, 0]]) {
+            const r2 = r + dr, c2 = c + dc;
+            if (r2 >= size || c2 >= size) continue;
+            if (!grid[r][c] || !grid[r2][c2]) continue;
+            if (grid[r][c].type === grid[r2][c2].type) continue;
+            const copy = grid.map((row) => row.map((cl) => (cl ? { type: cl.type } : null)));
+            const tmp = copy[r][c]; copy[r][c] = copy[r2][c2]; copy[r2][c2] = tmp;
+            const res = E.findMatches(copy, size);
+            if ((res.matched?.size ?? 0) > (best?.matched ?? 0)) best = { matched: res.matched.size, r, c, r2, c2 };
+          }
+        }
+        return best;
+      })()`);
+      let infOk = labelInf === '∞' && movesInf === '∞';
+      if (infOk && pickInf) {
+        const a = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${pickInf.r}"][data-c="${pickInf.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        const b = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${pickInf.r2}"][data-c="${pickInf.c2}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        await clickAt(a.x, a.y);
+        await sleep(140);
+        await clickAt(b.x, b.y);
+        await waitForBoardStable();
+        const movesAfter = await evaluate(`document.getElementById('moves')?.textContent`);
+        infOk = infOk && movesAfter === '∞';
+        check('FEAT-16: fresh game starts at ∞ (moves never deplete)', infOk, `label=${labelInf} hud=${movesInf} after-swap=${movesAfter}`);
+      } else {
+        check('FEAT-16: fresh game starts at ∞ (moves never deplete)', infOk, infOk ? 'no valid swap found on the fresh ∞ board' : `label=${labelInf} hud=${movesInf}`);
+      }
+    } else {
+      check('FEAT-16: fresh game starts at ∞ (moves never deplete)', false, '#options-btn not found after reload');
+    }
+  } else {
+    check('FEAT-16: slider stops 10 → 20 → 40 → ∞ and back reflect in the label', false, '#options-btn not found');
+    check('FEAT-16: fresh game starts with the chosen limit (10)', false, '#options-btn not found');
+    check('FEAT-16: fresh game starts at ∞ (moves never deplete)', false, '#options-btn not found');
+  }
   const shotFinal = await capture('final');
   console.log(`  screenshot: ${shotFinal}`);
 
