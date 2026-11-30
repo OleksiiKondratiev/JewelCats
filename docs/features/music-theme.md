@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-14 |
 | Item | #9 — make the background music more fun for the theme |
-| Status | Open |
+| Status | Done (38146f7) |
 | Component | `game.js` (`music` module) |
 | Affected lines | `game.js` (music module) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) — visual/console check |
