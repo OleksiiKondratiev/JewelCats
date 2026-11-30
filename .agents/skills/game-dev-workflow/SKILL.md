@@ -65,7 +65,8 @@ Plus `security-review` as the pre-PR gate.
 - Never merge; the human merges.
 - Never start implementing while grilling is open.
 - Every change ships with its gate green and documented — no gut-feel "done".
-- Do not add dependencies, frameworks or tooling without an explicit ask. Repo is zero-dep.
+- Work autonomously during execution: no stop-and-ask for approval, confirmation or sign-off — resolve with repo-native defaults and record what shipped.
+- Do not add dependencies, frameworks or tooling — the repo is zero-dep. New tooling is a deliberate, recorded decision, never a silent default.
 
 ## Related
 

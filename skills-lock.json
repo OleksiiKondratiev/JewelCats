@@ -14,21 +14,21 @@
       "sourceType": "github",
       "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
       "path": ".agents/skills/diagnosing-bugs/SKILL.md",
-      "computedHash": "637e1f94543de5dbd5dc479fd3edc0ec6b87dc365c2c8d8534201cb8240495cf"
+      "computedHash": "8871d7f348bec4332f1a2a99a680624772e4e8cab1b154a03314263d2bb68d8e"
     },
     "pr": {
       "source": "mattpocock/skills",
       "sourceType": "github",
       "skillPath": "skills/engineering/pr/SKILL.md",
       "path": ".agents/skills/pr/SKILL.md",
-      "computedHash": "694b03bbc5c2b926b83572364cf7329df3e64722d5176f138f1e622d6ff7e658"
+      "computedHash": "b1b1c7ea5b432ca4dce6245e065c2cf91c77026d9d15959b1276636cae889c82"
     },
     "retro": {
       "source": "mattpocock/skills",
       "sourceType": "github",
       "skillPath": "skills/engineering/retro/SKILL.md",
       "path": ".agents/skills/retro/SKILL.md",
-      "computedHash": "8609dcc0f7797e0070f70d9d3cb3d52e339ae4823aa24a61c915d95c2a8f7bd9"
+      "computedHash": "72138162a50bb240a0e40af76981a237b840b98f08e6f701ecf760fbbd7bfac0"
     },
     "security-review": {
       "source": "repo",
@@ -48,7 +48,7 @@
     "game-dev-workflow": {
       "source": "repo",
       "path": ".agents/skills/game-dev-workflow/SKILL.md",
-      "computedHash": "17423822caacc205d6dafc475303bc3c53e891ef19b94b8d1e884fda09189370"
+      "computedHash": "284c72d2ed3b37207bd678df3588e3faac523bdef175ed181cda6c8cc12ca457"
     },
     "code-quality": {
       "source": "repo",

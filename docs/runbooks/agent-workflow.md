@@ -52,8 +52,8 @@ routed skill on purpose, not on a timer. This keeps token spend minimal.
 - No reasoning dumps, no over-thinking: answer directly, do the work, stop when the gate is green.
 - Explicit-invocation: every tracked skill is `disable-model-invocation: true` — nothing auto-fires
   during a coding session.
-- One planning round, then autonomous development. Do not interrupt the human mid-task for
-  decisions that have a clear repo-native default.
+- One planning round, then autonomous development. Never stop during execution for a decision,
+  approval or sign-off that has a repo-native default; record what shipped in the report/PR.
 
 ## Security
 

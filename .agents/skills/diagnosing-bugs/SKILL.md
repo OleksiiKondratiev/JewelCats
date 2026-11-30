@@ -26,7 +26,7 @@ Spend disproportionate effort here. Be aggressive, be creative, refuse to give u
 2. UI bug: extend `scripts/browser-pass.js` with a step asserting the exact symptom (DOM state, console errors, screenshot). It must go **red on this bug**.
 3. Tighten it before believing it: faster, sharper (assert the specific symptom, not "didn't crash"), deterministic (seeded RNG, isolated filesystem, pinned time).
 4. Non-deterministic: loop the trigger 100×, add stress, narrow timing windows, until it reproduces at a rate you can debug against. 50% flake is debuggable; 1% is not.
-5. Cannot build a loop: stop and say so explicitly — list what you tried, ask the user for the environment / captured artifact / permission. **Do not proceed to hypothesise without a loop.**
+5. Cannot build a loop: stop and say so explicitly — list what you tried and record the blocker in your report. **Do not proceed to hypothesise without a loop.**
 
 ## Phase 2 — minimise
 
@@ -34,7 +34,7 @@ Shrink the repro to the smallest scenario that still goes red. Cut inputs, calle
 
 ## Phase 3 — hypothesise
 
-Generate 3–5 ranked, falsifiable hypotheses before testing any. Format: "If <X> is the cause, then <changing Y> will make the bug disappear / <changing Z> will make it worse." If you cannot state the prediction, the hypothesis is a vibe — discard it. Show the ranked list to the user; proceed with your ranking if they are AFK.
+Generate 3–5 ranked, falsifiable hypotheses before testing any. Format: "If <X> is the cause, then <changing Y> will make the bug disappear / <changing Z> will make it worse." If you cannot state the prediction, the hypothesis is a vibe — discard it. Record the ranked list in your report; proceed with your ranking.
 
 ## Phase 4 — instrument
 

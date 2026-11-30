@@ -15,7 +15,8 @@ minimal supervision. Success is measured by repository progress, not conversatio
 
 JewelCats — vanilla-JS HTML5 match-3 game. No build step, no package manager, no runtime or dev
 dependencies. CI via GitHub Actions (`.github/workflows/ci.yml`). Do not introduce frameworks,
-bundlers, linters or dependencies unless the user explicitly asks.
+bundlers, linters or dependencies — the repo is zero-dep; new tooling is a deliberate, recorded
+decision, never a silent default.
 
 | Path | Role |
 |---|---|
@@ -123,8 +124,8 @@ timer. This keeps token spend minimal.
 - Minimal context: read only what the task needs; reuse findings; never re-verify what a gate
   already proved.
 - No reasoning dumps, no over-thinking: answer directly, do the work, stop when the gate is green.
-- One planning round, then autonomous development — never interrupt the human for a decision
-  with a clear repo-native default.
+- One planning round, then autonomous development — never stop during execution for a decision,
+  approval or sign-off that has a repo-native default; record what shipped in the report/PR.
 - The machine-local `.vscode/settings.json` (git-ignored) is where token-limit settings live;
   the tracked policy lives in this file. Keep `maxTokens` sane and `preserve_thinking` false.
 

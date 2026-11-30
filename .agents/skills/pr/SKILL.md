@@ -32,7 +32,7 @@ State explicitly what is **not** proven (e.g. "CI is unproven until the PR runs"
 
 ## Merge danger
 
-- **Door** — one-way or two-way? In this repo every change is two-way: cheap to roll back, no data loss, no migration. Anything destructive or irreversible is a one-way door — say so and get a human sign-off before merging.
+- **Door** — one-way or two-way? In this repo every change is two-way: cheap to roll back, no data loss, no migration. Anything destructive or irreversible is a one-way door — say so in the body (door + blast radius). The agent never merges — the human merges.
 - **Blast radius** — one word: gameplay / tooling / repo-hygiene, with the one-line reason.
 
 ## Rules

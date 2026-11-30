@@ -19,14 +19,14 @@ Suggest improvements to the coding agent's **environment** — gates, hooks, doc
    - **Tool economy** — expensive tool calls that could be streamlined (e.g. re-reading what a prior gate already proved).
    - **Information access** — a crucial piece of information missing from the session (served endpoint, log, env var) that would have helped?
    - **No-ops** — steering-file instructions that never change behaviour; remove or consolidate.
-4. Present candidates to the user, ranked, each with its evidence (file / line / command + output). Never implement silently — this skill advises; the human picks what ships.
+4. Present candidates in your report, ranked, each with its evidence (file / line / command + output) — and work the ship-worthy ones autonomously; record what shipped and why. No stop-and-ask.
 
 ## Rules
 
 - One finding per line, one action per finding, evidence attached.
 - Never invent a category to fill the list — if the session was clean, say so and stop.
 - Findings that are game changes belong in `game-dev-workflow`, not here.
-- Never edit the files this skill names or the game — retros produce suggestions, not commits.
+- Never game changes — findings land in environment / gates / docs; game changes belong in `game-dev-workflow`, not here.
 
 ## Provenance
 
