@@ -31,7 +31,7 @@ decision, never a silent default.
 | `scripts/browser-pass.js` | zero-dependency headless-browser pass over the game — see "Browser pass" below |
 | `scripts/security-scan.js` | zero-dependency static security scan — no innerHTML/eval/secrets/machine paths |
 | `.githooks/` | tracked git hooks: `pre-commit` (fast gate) + `pre-push` (full local gate) |
-| `.github/workflows/ci.yml` | CI pipeline — unit, repro, skills-verify, security scan, browser pass |
+| `.github/workflows/ci.yml` | CI pipeline — `gate` job (unit, repro, skills-verify, security scan) always; `browser-pass` job only when game files changed |
 
 ## Commands
 
@@ -70,11 +70,11 @@ node scripts/browser-pass.js --headed           # watch it play
 JEWELCATS_URL=http://127.0.0.1:5500/index.html node scripts/browser-pass.js   # custom target
 ```
 
-Requires a Chromium-based browser on the machine and Node >= 22 (zero dependencies). The
+Requires a Chromium-based browser on the machine (macOS `/Applications/...` or Linux `/usr/bin/google-chrome`, `chromium`, `microsoft-edge`, ... — `BROWSER_PATH` overrides) and Node >= 22 (zero dependencies). The
 chrome-devtools MCP tools also work on machines with Google Chrome installed; the script exists so
 the pass is repeatable headlessly and needs no interactive browser. This is the required gate for
-any change to `game.js`, `index.html` or `board-fit.js` — the unit suite alone does not cover the
-DOM layer.
+any change to `game.js`, `index.html`, `engine.js`, `board-fit.js` or `cats/` — the unit suite alone does not cover the
+DOM layer. In CI it runs in a separate `browser-pass` job, gated on a game-file-change check — skills/docs/infra/agent changes skip it (the game was not touched).
 
 ## Game-developer workflow
 
@@ -193,11 +193,7 @@ Full checklist: skill `security-review`.
 
 ## CI/CD
 
-CI runs via GitHub Actions (`.github/workflows/ci.yml`): unit suite, repro harness, skills-verify,
-security scan and browser pass — one job, no duplicates. If a new job is needed, extend the
-existing workflow rather than adding a parallel one. The pipeline is the required gate for any
-change to `game.js`, `index.html`, `board-fit.js` — the unit suite alone does not cover the DOM
-layer.
+CI runs via GitHub Actions (`.github/workflows/ci.yml`) as two jobs, no duplicates: `gate` (unit suite, repro harness, skills-verify, security scan — always) and `browser-pass` (the headless DOM-layer game check — only when the game surface changed). If a new job is needed, extend the existing workflow rather than adding a parallel one. The `browser-pass` job is the required gate for any change to `game.js`, `index.html`, `engine.js`, `board-fit.js` or `cats/` — the unit suite alone does not cover the DOM layer; skills/docs/infra/agent changes skip it.
 
 ## Code review
 

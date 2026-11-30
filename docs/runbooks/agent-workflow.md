@@ -71,8 +71,11 @@ served game).
 
 ## CI (`.github/workflows/ci.yml`)
 
-- unit suite, repro harness, skills-verify, security scan, browser pass (served locally with
-  `python3 -m http.server`, headless Chromium).
+Two jobs: `gate` (unit suite, repro harness, skills-verify, security scan — always) and
+`browser-pass` (served locally with `python3 -m http.server`, headless Chromium — only when the
+game surface changed: `index.html`, `game.js`, `engine.js`, `board-fit.js`, `cats/`). A
+`changes` job detects game-file changes vs `origin/main` (`git diff --name-only
+origin/main...HEAD`); skills/docs/infra/agent changes skip the browser pass.
 
 ## Verification commands
 
@@ -86,7 +89,8 @@ node scripts/browser-pass.js     # expect exit 0
 
 ## Known risks
 
-- Browser-pass job in CI is heavier and can be flaky — the first green run confirms it.
+- Browser-pass job in CI is heavier and can be flaky — the first green run confirms it — and now
+  runs only when game files changed (skills/docs/infra/agent changes skip it).
 - `security-scan.js` is grep-based: any match is a finding to review, never a silent pass.
 - `.vscode/settings.json` is machine-local and git-ignored — token-discipline settings live
   here; the tracked policy lives in `AGENTS.md`.

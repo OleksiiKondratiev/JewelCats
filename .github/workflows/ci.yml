@@ -32,6 +32,47 @@ jobs:
       - name: Security scan
         run: node scripts/security-scan.js
 
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      game: ${{ steps.detect.outputs.game }}
+
+    steps:
+      - name: Checkout (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect game-file changes
+        id: detect
+        run: |
+          CHANGED=$(git diff --name-only origin/main...HEAD)
+          echo "Changed files vs origin/main:"
+          echo "$CHANGED"
+          if echo "$CHANGED" | grep -qE '^(index\.html|game\.js|engine\.js|board-fit\.js|cats/)'; then
+            echo "game=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Game files changed — browser pass will run"
+          else
+            echo "game=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No game files changed — browser pass will be skipped"
+          fi
+
+  browser-pass:
+    needs: changes
+    if: needs.changes.outputs.game == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - name: Serve game
         run: |
           python3 -m http.server 5500 &> /tmp/jewelcats-serve.log &
@@ -46,3 +87,4 @@ jobs:
         run: node scripts/browser-pass.js
         env:
           JEWELCATS_URL: http://127.0.0.1:5500/index.html
+          BROWSER_PATH: /usr/bin/google-chrome
