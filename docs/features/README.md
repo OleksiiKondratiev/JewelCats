@@ -24,7 +24,7 @@ engine/game code. FEAT-01 and FEAT-02 have shipped (2026-11-28); the rest are pl
 | [FEAT-14](music-theme.md) | More fun background music (jewel blast / cats theme) | #9 | **Done (38146f7)** | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#28](https://github.com/OleksiiKondratiev/JewelCats/issues/28) |
 | [FEAT-15](sfx-richer.md) | Richer sound effects (jewel blast / cats theme) | #10 | **Done (1467769)** | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#34](https://github.com/OleksiiKondratiev/JewelCats/issues/34) |
 | [FEAT-16](max-moves-slider.md) | Max-moves slider in Options (10/20/40/off) | #11 | **Done (1825ff0)** | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#35](https://github.com/OleksiiKondratiev/JewelCats/issues/35) |
-| [FEAT-17](help-pictures.md) | Help menu with proper pictures | #12 | Open | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#27](https://github.com/OleksiiKondratiev/JewelCats/issues/27) |
+| [FEAT-17](help-pictures.md) | Help menu with proper pictures | #12 | **Done (c32df46)** | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#27](https://github.com/OleksiiKondratiev/JewelCats/issues/27) |
 
 ## How to use
 

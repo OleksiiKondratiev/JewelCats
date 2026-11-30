@@ -4,7 +4,7 @@
 |---|---|
 | ID | FEAT-17 |
 | Item | #12 — update the Help menu with proper pictures |
-| Status | Open |
+| Status | Done (c32df46) |
 | Component | `index.html` (Help panel markup), `game.js` (rendered special demos) |
 | Affected lines | `index.html` (Help rules/pictures), `game.js` (demo cell rendering) |
 | Validation | Automated browser pass (`node scripts/browser-pass.js`) |
