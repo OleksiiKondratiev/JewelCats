@@ -659,7 +659,7 @@ async function main() {
     await clickAt(descOpts.x, descOpts.y);
     await sleep(400);
     const descState = await evaluate('(() => { const panel = document.getElementById(\'options-panel\'); if (!panel) return null; const smalls = Array.from(panel.querySelectorAll(\'small\')); const subtitle = panel.querySelector(\'p\'); return { count: smalls.length, parenthetical: smalls.filter(s => s.textContent.includes(\'(\')).length, subtitle: subtitle ? subtitle.textContent.trim() : "" }; })()');
-    check('FEAT-12: every option row shows a sentence', descState && descState.count === 5, descState ? `count=${descState.count}` : 'no state');
+    check('FEAT-12: every option row shows a sentence', descState && descState.count === 6, descState ? `count=${descState.count}` : 'no state');
     check('FEAT-12: no parentheticals remain', descState && descState.parenthetical === 0, descState ? `parentheticals=${descState.parenthetical}` : 'no state');
     check('FEAT-12: header subtitle removed', descState && descState.subtitle === '', descState ? `subtitle="${descState.subtitle}"` : 'no state');
     const closeDesc = await boxCenter('options-close-btn');
@@ -770,6 +770,44 @@ async function main() {
   }
   const shotFinal = await capture('final');
   console.log(`  screenshot: ${shotFinal}`);
+
+  // ---- Music theme picker (FEAT-18): three themes, live switch + persistence ----
+  console.log('\n=== music theme picker (FEAT-18) ===');
+  try {
+    await cdp.send('Page.navigate', { url: URL });
+    await sleep(2500);
+    const optsT = await boxCenter('options-btn');
+    if (optsT) {
+      await clickAt(optsT.x, optsT.y);
+      await sleep(400);
+      const themeState = await evaluate('(() => { const sel = document.getElementById("music-theme-select"); if (!sel) return null; return { options: Array.from(sel.options).map(o => o.value), value: sel.value }; })()');
+      check('FEAT-18: select lists all three themes', !!themeState && themeState.options.length === 3 && ['bouncy', 'dreamy', 'energetic'].every((k) => themeState.options.includes(k)), themeState ? `options=${themeState.options.join(',')}` : 'no select');
+      check('FEAT-18: default theme is Bouncy', !!themeState && themeState.value === 'bouncy', themeState ? `value=${themeState.value}` : 'no select');
+      // Switch to Dreamy — the change handler writes localStorage and applies live.
+      await evaluate('(() => { const sel = document.getElementById("music-theme-select"); if (!sel) return null; sel.value = "dreamy"; sel.dispatchEvent(new Event("change", { bubbles: true })); return sel.value; })()');
+      await sleep(400);
+      const afterDreamy = await evaluate('(() => { const sel = document.getElementById("music-theme-select"); let stored = null; try { stored = localStorage.getItem("jewelcats.musicTheme"); } catch (e) {} return { value: sel?.value, stored }; })()');
+      check('FEAT-18: switching to Dreamy applies live and persists', !!afterDreamy && afterDreamy.value === 'dreamy' && afterDreamy.stored === 'dreamy', afterDreamy ? `value=${afterDreamy.value} stored=${afterDreamy.stored}` : 'no state');
+      // Switch back to Bouncy — persistence follows the choice.
+      await evaluate('(() => { const sel = document.getElementById("music-theme-select"); if (!sel) return null; sel.value = "bouncy"; sel.dispatchEvent(new Event("change", { bubbles: true })); return sel.value; })()');
+      await sleep(300);
+      const afterBouncy = await evaluate('(() => { const sel = document.getElementById("music-theme-select"); let stored = null; try { stored = localStorage.getItem("jewelcats.musicTheme"); } catch (e) {} return { value: sel?.value, stored }; })()');
+      check('FEAT-18: switching back to Bouncy persists', !!afterBouncy && afterBouncy.value === 'bouncy' && afterBouncy.stored === 'bouncy', afterBouncy ? `value=${afterBouncy.value} stored=${afterBouncy.stored}` : 'no state');
+      const closeT = await boxCenter('options-close-btn');
+      if (closeT) { await clickAt(closeT.x, closeT.y); await sleep(350); }
+    } else {
+      check('FEAT-18: select lists all three themes', false, '#options-btn not found');
+      check('FEAT-18: default theme is Bouncy', false, '#options-btn not found');
+      check('FEAT-18: switching to Dreamy applies live and persists', false, '#options-btn not found');
+      check('FEAT-18: switching back to Bouncy persists', false, '#options-btn not found');
+    }
+  } catch (e) {
+    check('FEAT-18: music theme picker checks ran', false, `error: ${e.message || e}`);
+    check('FEAT-18: select lists all three themes', false, 'error');
+    check('FEAT-18: default theme is Bouncy', false, 'error');
+    check('FEAT-18: switching to Dreamy applies live and persists', false, 'error');
+    check('FEAT-18: switching back to Bouncy persists', false, 'error');
+  }
 
   // ---- Final health checks ----
   const loads = exceptions.filter((x) => /^load failed/.test(x));

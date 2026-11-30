@@ -74,6 +74,7 @@
   const soundToggle = document.getElementById('sound-toggle');
   const musicToggle = document.getElementById('music-toggle');
   const muteAllToggle = document.getElementById('mute-all-toggle');
+  const musicThemeSelect = document.getElementById('music-theme-select');
   const resetHighScoreBtn = document.getElementById('reset-high-score-btn');
   const highScoreEl = document.getElementById('high-score');
   const stageEl = document.getElementById('stage');
@@ -154,7 +155,69 @@
     return { ensure, get: () => ctx };
   })();
 
-  // ---- Sound effects (FEAT-04): procedural Web Audio, zero assets ----
+  // ---- Shared audio bus (FEAT-18): dry + wet (reverb/delay) + compressor ----
+  // One chain per page load, shared by the sfx and music modules. Every
+  // synthesized note routes dry → compressor → destination, and a small wet
+  // send → reverb (generated impulse) + delay → compressor → destination.
+  // Zero assets — the impulse response is generated at runtime. The chain is
+  // created lazily on the first note (after the first Start click) and cached.
+  const audioBus = (() => {
+    let bus = null;
+
+    function makeImpulse(c, duration, decay) {
+      const length = Math.max(1, Math.floor(c.sampleRate * duration));
+      const buffer = c.createBuffer(2, length, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buffer.getChannelData(ch);
+        for (let i = 0; i < length; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+        }
+      }
+      return buffer;
+    }
+
+    function ensure() {
+      const c = audioCtx.ensure();
+      if (!c) return null;
+      if (bus) return bus;
+
+      const compressor = c.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.knee.value = 6;
+      compressor.ratio.value = 4;
+      compressor.attack.value = 0.003;
+      compressor.release.value = 0.28;
+      compressor.connect(c.destination);
+
+      // Dry path: every note hits the compressor directly.
+      const dry = c.createGain();
+      dry.connect(compressor);
+
+      // Wet path: reverb (generated impulse) + echo, both feeding the same
+      // compressor so the tail never clips the dry path.
+      const wet = c.createGain();
+      const reverb = c.createConvolver();
+      reverb.buffer = makeImpulse(c, 1.2, 2.2);
+      const reverbGain = c.createGain();
+      reverbGain.gain.value = 0.18;
+      wet.connect(reverb); reverb.connect(reverbGain); reverbGain.connect(compressor);
+
+      const delay = c.createDelay(1.2);
+      delay.delayTime.value = 0.26;
+      const delayFb = c.createGain(); delayFb.gain.value = 0.25;
+      const delayGain = c.createGain(); delayGain.gain.value = 0.10;
+      delay.connect(delayGain); delayGain.connect(compressor);
+      delay.connect(delayFb); delayFb.connect(delay);
+      wet.connect(delay);
+
+      bus = { dry, wet, compressor };
+      return bus;
+    }
+
+    return { ensure };
+  })();
+
+  // ---- Sound effects (FEAT-04/18): procedural Web Audio, zero assets ----
   // Every sound is synthesized (oscillators + gain envelopes, or a generated
   // noise buffer) — nothing is fetched or loaded. `enabled` is the master toggle
   // from the Options menu. All calls are no-ops when the context is null/unborn
@@ -165,12 +228,17 @@
 
     function ensure() {
       if (muted) return null;              // unified mute (FEAT-08) — silence everything
-      return audioCtx.ensure();
+      const c = audioCtx.ensure();
+      if (!c) return null;
+      const bus = audioBus.ensure();       // shared dry + wet chain (FEAT-18)
+      if (!bus) return null;
+      return { c, bus };
     }
 
     function tone(opts) {
-      const c = ensure();
-      if (!c || !enabled) return;
+      const t = ensure();
+      if (!t || !enabled) return;
+      const { c, bus } = t;
       const {
         freq = 440, type = 'sine', duration = 0.1, volume = 0.3,
         attack = 0.005, slideTo = null, when = 0, decayTo = null
@@ -185,13 +253,14 @@
       gain.gain.setValueAtTime(0, t0);
       gain.gain.linearRampToValueAtTime(volume, t0 + attack);
       gain.gain.exponentialRampToValueAtTime(0.001, end);
-      osc.connect(gain); gain.connect(c.destination);
+      osc.connect(gain); gain.connect(bus.dry); gain.connect(bus.wet);
       osc.start(t0); osc.stop(end + 0.05);
     }
 
     function noise(opts) {
-      const c = ensure();
-      if (!c || !enabled) return;
+      const t = ensure();
+      if (!t || !enabled) return;
+      const { c, bus } = t;
       const { duration = 0.2, volume = 0.3, when = 0 } = opts;
       const t0 = c.currentTime + when;
       const size = Math.max(1, Math.floor(c.sampleRate * duration));
@@ -203,25 +272,27 @@
       const gain = c.createGain();
       gain.gain.setValueAtTime(volume, t0);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-      src.connect(gain); gain.connect(c.destination);
+      src.connect(gain); gain.connect(bus.dry); gain.connect(bus.wet);
       src.start(t0); src.stop(t0 + duration + 0.05);
     }
 
     return {
       // Unlock the AudioContext — call from the first user gesture (Start click)
-      // so the browser autoplay policy lets sounds through. Idempotent.
-      unlock() { audioCtx.ensure(); },
+      // so the browser autoplay policy lets sounds through. Idempotent. The bus
+      // is created eagerly here so the first note never waits on impulse gen.
+      unlock() { audioCtx.ensure(); audioBus.ensure(); },
       setEnabled(v) { enabled = v; },
       isEnabled() { return enabled; },
       setMuted(v) { muted = v; },   // FEAT-08: unified mute — silences every channel
       isMuted() { return muted; },
-      // Match pop — bright blip layered with a harmonic sparkle, pitch rises
-      // slightly with chain depth.
+      // Match pop — bright blip layered with a harmonic sparkle and a low
+      // sine body for weight, pitch rises slightly with chain depth.
       match(chain) {
         const base = 520;
         const f = base * (1 + chain * 0.08);
         tone({ freq: f, type: 'triangle', duration: 0.08, volume: 0.25 });
         tone({ freq: f * 1.5, type: 'sine', duration: 0.06, volume: 0.10, when: 0.03 });
+        tone({ freq: f * 0.5, type: 'sine', duration: 0.14, volume: 0.12, attack: 0.01, decayTo: 0.16 });
       },
       // Movement — soft swish with a tiny sparkle played when the user swaps two
       // gems (attemptSwap, both the tap path and the swipe path). Short and low
@@ -248,6 +319,7 @@
         noise({ duration: 0.18, volume: 0.30 * loudness });
         tone({ freq: 320, type: 'sawtooth', slideTo: 80, duration: 0.2, volume: 0.22 * loudness });
         tone({ freq: 1200, type: 'triangle', duration: 0.08, volume: 0.10 * loudness, when: 0.02 });
+        tone({ freq: 95, type: 'sine', slideTo: 38, duration: 0.24, volume: 0.34 * loudness, attack: 0.004, decayTo: 0.26 });
       },
       // Chain chime — bright 3-note arpeggio with a sparkle on top; layered on
       // top of the match pop.
@@ -258,63 +330,156 @@
         tone({ freq: 620 * 1.5, type: 'triangle', duration: 0.12, volume: 0.2, when: offset + 0.14 });
         tone({ freq: 620 * 1.8, type: 'sine', duration: 0.07, volume: 0.1, when: offset + 0.2 });
       },
-      // Game over — descending two-note phrase with a soft echo of the first note.
+      // Game over — descending two-note phrase with a soft echo and a slow
+      // pad tail for a melancholic close.
       gameOver() {
         tone({ freq: 440, type: 'sine', duration: 0.2, volume: 0.3, when: 0 });
         tone({ freq: 330, type: 'sine', duration: 0.4, volume: 0.3, when: 0.2 });
         tone({ freq: 440, type: 'sine', duration: 0.15, volume: 0.15, when: 0.45 });
+        tone({ freq: 220, type: 'sine', duration: 0.5, volume: 0.10, attack: 0.02, decayTo: 0.55 });
       },
-      // Stage complete — small rising fanfare with a sparkle on top (FEAT-15),
-      // fired by the stage path on every stage reached.
+      // Stage complete — rising fanfare with a bass layer and a sparkle on top
+      // (FEAT-15), fired by the stage path on every stage reached.
       stageComplete() {
         tone({ freq: 523.25, type: 'triangle', duration: 0.1, volume: 0.2, when: 0 });
         tone({ freq: 659.25, type: 'triangle', duration: 0.1, volume: 0.2, when: 0.1 });
         tone({ freq: 783.99, type: 'triangle', duration: 0.18, volume: 0.25, when: 0.2 });
         tone({ freq: 1046.50, type: 'sine', duration: 0.12, volume: 0.12, when: 0.2 });
+        tone({ freq: 110.00, type: 'triangle', duration: 0.34, volume: 0.20, attack: 0.01, decayTo: 0.36 });
       }
     };
   })();
 
-  // ---- Background music (FEAT-05/14): procedural chiptune loop, zero assets ----
-  // A three-voice generative step-sequencer on the shared AudioContext: a triangle
-  // bassline (one note per 4 steps, root → fifth → octave), a square-wave melody
-  // (bouncy arc with a playful "mew" riff — a short descending/ascending run),
-  // and a third high-triangle sparkle voice on off-beats. Each note is an oscillator
-  // + gain envelope — no samples, no fetches. The loop advances via a pending setTimeout;
-  // every start/pause/resume/stop is guarded by `playing` so a stale timer can never
-  // fire after endGame. `enabled` persists across games (FEAT-10) — never reset by startGame.
+  // ---- Background music (FEAT-05/14/18): theme-driven procedural loop ----
+  // A four-voice generative step-sequencer on the shared audio bus: a square-wave
+  // melody, a triangle arpeggio bass (one note per step), a high-triangle sparkle
+  // voice on off-beats and a soft chord pad on the bar boundary — every note is an
+  // oscillator + gain envelope, no samples, no fetches. Themes pick tempo, rhythm,
+  // density, pad and feel from a data table (`THEMES`); the active theme is applied
+  // live via `setTheme()`. The loop advances via a pending setTimeout; every
+  // start/pause/resume/stop is guarded by `playing` so a stale timer can never
+  // fire after endGame or a theme swap. `enabled` persists across games (FEAT-10).
   const music = (() => {
     let enabled = true;
     let muted = false;
     let playing = false;
     let step = 0;
     let timeoutId = null;
+    let themeKey = 'bouncy';
 
-    const STEPS = 16;
-    const STEP_MS = 120;
-    // 16-step loop; frequencies in Hz, null = silence. A bouncy arc
-    // (C5 → D5 → E5 peak → D5 → C5) with a playful "mew" riff (A5 → F5 → A5)
-    // and a bright C6 top.
-    const MELODY = [
-      523.25, null, 587.33, null,
-      659.25, null, 587.33, null,
-      523.25, 880.00, 698.46, 880.00,
-      1046.50, 880.00, null, null
-    ];
-    // One bass note every 4 steps (4 bars): A2 root → E3 fifth → A3 octave → E3 fifth
-    const BASS = [110.00, 165.00, 220.00, 165.00];
-    // Third voice: high triangle sparkle blips on off-beats (odd steps)
-    const SPARKLE = [
-      null, 1318.51, null, 1567.98,
-      null, 1318.51, null, 1760.00,
-      null, 1318.51, null, 1567.98,
-      null, 1318.51, null, 1567.98
-    ];
+    // Frequencies in Hz (equal temperament, A4 = 440). null = silence. All
+    // themes share the same C-major progression (C → Am → F → G) across 4 bars;
+    // themes differ in tempo, note density, pad softness and feel. Layout of
+    // every map: [bar0: steps 0-3] [bar1: steps 4-7] [bar2: steps 8-11] [bar3: steps 12-15].
+    const THEMES = {
+      bouncy: {
+        label: 'Bouncy',
+        stepMs: 120,
+        melody: [
+          523.25, null, 587.33, null,
+          659.25, null, 587.33, null,
+          523.25, 880.00, 698.46, 880.00,
+          1046.50, 880.00, null, null
+        ],
+        bass: [
+          130.81, 196.00, 261.63, 196.00,
+          110.00, 164.81, 220.00, 164.81,
+          174.61, 261.63, 349.23, 261.63,
+          196.00, 293.66, 392.00, 293.66
+        ],
+        sparkle: [
+          null, 1318.51, null, 1567.98,
+          null, 1318.51, null, 1760.00,
+          null, 1318.51, null, 1567.98,
+          null, 1318.51, null, 1567.98
+        ],
+        pad: [
+          [261.63, 329.63, 392.00],    // C
+          [220.00, 261.63, 329.63],    // Am
+          [174.61, 220.00, 261.63],    // F
+          [196.00, 246.94, 293.66]     // G
+        ],
+        padType: 'triangle',
+        padGain: 0.045,
+        padAttack: 0.10,
+        padTail: 0.25
+      },
+      dreamy: {
+        label: 'Dreamy',
+        stepMs: 170,
+        melody: [
+          440.00, null, 523.25, null,
+          587.33, null, 523.25, null,
+          659.25, null, 587.33, null,
+          523.25, null, 440.00, null
+        ],
+        bass: [
+          110.00, null, 164.81, null,
+          87.31, null, 130.81, null,
+          130.81, null, 196.00, null,
+          98.00, null, 146.83, null
+        ],
+        sparkle: [
+          null, 1318.51, null, null,
+          null, 1567.98, null, null,
+          null, 1318.51, null, 1760.00,
+          null, null, null, null
+        ],
+        pad: [
+          [261.63, 329.63, 392.00],    // C
+          [220.00, 261.63, 329.63],    // Am
+          [174.61, 220.00, 261.63],    // F
+          [196.00, 246.94, 293.66]     // G
+        ],
+        padType: 'sine',
+        padGain: 0.05,
+        padAttack: 0.18,
+        padTail: 0.45
+      },
+      energetic: {
+        label: 'Energetic',
+        stepMs: 95,
+        melody: [
+          523.25, 587.33, 659.25, 587.33,
+          698.46, 659.25, 587.33, 523.25,
+          659.25, 783.99, 659.25, 587.33,
+          698.46, 880.00, 1046.50, 880.00
+        ],
+        bass: [
+          130.81, 196.00, 261.63, 392.00,
+          220.00, 329.63, 440.00, 329.63,
+          174.61, 261.63, 349.23, 523.25,
+          196.00, 293.66, 392.00, 587.33
+        ],
+        sparkle: [
+          null, null, 1318.51, null,
+          null, 1567.98, null, null,
+          null, null, 1318.51, null,
+          null, 1760.00, null, null
+        ],
+        pad: [
+          [261.63, 329.63, 392.00],    // C
+          [220.00, 261.63, 329.63],    // Am
+          [174.61, 220.00, 261.63],    // F
+          [196.00, 246.94, 293.66]     // G
+        ],
+        padType: 'triangle',
+        padGain: 0.042,
+        padAttack: 0.06,
+        padTail: 0.20
+      }
+    };
+
+    function theme() { return THEMES[themeKey] || THEMES.bouncy; }
+
+    function barMs() { return 4 * theme().stepMs; }
 
     function playNote(freq, type, duration, volume) {
       if (muted) return;   // unified mute (FEAT-08) — silence everything
       const c = audioCtx.ensure();
       if (!c || !enabled) return;
+      const bus = audioBus.ensure();
+      if (!bus) return;
       const t0 = c.currentTime;
       const osc = c.createOscillator();
       const gain = c.createGain();
@@ -323,8 +488,30 @@
       gain.gain.setValueAtTime(0, t0);
       gain.gain.linearRampToValueAtTime(volume, t0 + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-      osc.connect(gain); gain.connect(c.destination);
+      osc.connect(gain); gain.connect(bus.dry); gain.connect(bus.wet);
       osc.start(t0); osc.stop(t0 + duration + 0.05);
+    }
+
+    // Chord pad — 3-note triad on the bar boundary, soft attack, low gain.
+    // Spans a bar plus a reverb tail so the chord breathes across the boundary.
+    function playPad(chord, gainVal, attack, duration) {
+      if (muted) return;
+      const c = audioCtx.ensure();
+      if (!c || !enabled) return;
+      const bus = audioBus.ensure();
+      if (!bus) return;
+      const t0 = c.currentTime;
+      for (const f of chord) {
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = theme().padType;
+        osc.frequency.setValueAtTime(f, t0);
+        gain.gain.setValueAtTime(0, t0);
+        gain.gain.linearRampToValueAtTime(gainVal, t0 + attack);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
+        osc.connect(gain); gain.connect(bus.dry); gain.connect(bus.wet);
+        osc.start(t0); osc.stop(t0 + duration + 0.05);
+      }
     }
 
     function scheduleStep() {
@@ -332,17 +519,23 @@
       if (muted) { playing = false; return; }   // unified mute — suspend the loop
       const c = audioCtx.ensure();
       if (!c || !enabled) { playing = false; return; }   // bail — context dead or muted
-      const i = step % STEPS;
-      if (i % 4 === 0) playNote(BASS[Math.floor(i / 4) % BASS.length], 'triangle', 0.16, 0.18);
-      const m = MELODY[i];
-      if (m) playNote(m, 'square', 0.12, 0.07);
-      const s = SPARKLE[i];
-      if (s) playNote(s, 'triangle', 0.09, 0.045);
-      step = (i + 1) % STEPS;
+      const th = theme();
+      const i = ((step % 16) + 16) % 16;
+      if (i % 4 === 0) {
+        const bar = Math.floor(i / 4);
+        playPad(th.pad[bar % th.pad.length], th.padGain, th.padAttack, (barMs() / 1000) + th.padTail);
+      }
+      const b = th.bass[i];
+      if (b) playNote(b, 'triangle', 0.13, 0.11);
+      const m = th.melody[i];
+      if (m) playNote(m, 'square', 0.11, 0.06);
+      const s = th.sparkle[i];
+      if (s) playNote(s, 'triangle', 0.09, 0.042);
+      step = (i + 1) % 16;
       timeoutId = setTimeout(() => {
         if (!playing) return;
         scheduleStep();
-      }, STEP_MS);
+      }, th.stepMs);
     }
 
     function suspendLoop() {
@@ -363,7 +556,9 @@
         if (!enabled || muted) return;
         const c = audioCtx.ensure();
         if (!c) return;                       // context not born yet (pre-Start)
+        audioBus.ensure();                    // create the bus eagerly (first note)
         playing = true;
+        step = 0;
         scheduleStep();
       },
       pause() { suspendLoop(); },
@@ -375,7 +570,23 @@
         playing = true;
         scheduleStep();
       },
-      stop() { suspendLoop(); }
+      stop() { suspendLoop(); },
+      // FEAT-18: switch the active theme. Swaps the data table live — the loop
+      // is suspended and re-armed from the bar boundary so no stale timer or
+      // seam can fire. No-op for an unknown key or the current theme.
+      setTheme(key) {
+        if (!THEMES[key] || key === themeKey) return;
+        themeKey = key;
+        const wasPlaying = playing;
+        suspendLoop();
+        step = 0;
+        if (wasPlaying && !muted && enabled) {
+          const c = audioCtx.ensure();
+          if (c) { playing = true; scheduleStep(); }
+        }
+      },
+      getTheme() { return themeKey; },
+      getThemes() { return Object.keys(THEMES).map((k) => ({ key: k, label: THEMES[k].label })); }
     };
   })();
 
@@ -1137,6 +1348,38 @@
     }
   });
 
+  // Music theme (FEAT-18): the <select> is rebuilt from the engine's theme table
+  // on boot, persisted in localStorage and applied live — the loop suspends and
+  // re-arms from the bar boundary. The options carry the theme labels, and the
+  // descriptions stay on the rows. No-op for an unknown key or the current theme.
+  const THEME_STORAGE_KEY = 'jewelcats.musicTheme';
+  function loadTheme() {
+    try {
+      const raw = localStorage.getItem(THEME_STORAGE_KEY);
+      return raw && music.getThemes().some((t) => t.key === raw) ? raw : null;
+    } catch (e) { return null; }
+  }
+  function saveTheme(key) {
+    try { localStorage.setItem(THEME_STORAGE_KEY, key); } catch (e) { /* no persistence */ }
+  }
+  function applyInitialTheme() {
+    const saved = loadTheme();
+    musicThemeSelect.innerHTML = '';
+    for (const t of music.getThemes()) {
+      const opt = document.createElement('option');
+      opt.value = t.key;
+      opt.textContent = t.label;
+      musicThemeSelect.appendChild(opt);
+    }
+    const key = saved || music.getTheme();   // persisted choice, else the default
+    musicThemeSelect.value = key;
+    music.setTheme(key);                       // no-op when it matches the default
+  }
+  musicThemeSelect.addEventListener('change', () => {
+    saveTheme(musicThemeSelect.value);
+    music.setTheme(musicThemeSelect.value);   // live-applied — the loop re-arms
+  });
+
   // Unified mute (FEAT-08 / FEAT-11): silences both channels at once — and, like the
   // other options, unchecks Sound + Music and disables the channels. The prior
   // state is saved and restored when mute is turned off. Persists across games
@@ -1176,6 +1419,7 @@
     musicToggle.checked = music.isEnabled();
     muteAllToggle.checked = muteAll;
     syncMaxMoves();
+    musicThemeSelect.value = music.getTheme();
   }
 
   // Close via the button inside each panel, via the Esc key, or by clicking the
@@ -1199,4 +1443,8 @@
   timeLeft = START_TIME;
   updateHud();
   updateButtons();
+
+  // Music theme (FEAT-18): rebuild the select from the theme table and apply the
+  // persisted choice (or the default) — the select is live-synced on every menu open.
+  applyInitialTheme();
 })();

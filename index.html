@@ -966,6 +966,29 @@
   }
   .slider-ticks span:last-child { color: #8ee6ff; }
 
+  /* FEAT-18: music theme picker — <select> row inside the Options menu. */
+  .select-row {
+    flex-wrap: wrap;
+    padding: 0.6rem 0.75rem;
+  }
+  .select-row select {
+    flex: 1 1 100%;
+    width: 100%;
+    background: rgba(30, 20, 55, 0.9);
+    color: #e8e3f5;
+    border: 1px solid rgba(180, 115, 255, 0.35);
+    border-radius: 0.5rem;
+    padding: 0.42rem 0.6rem;
+    font-family: inherit;
+    font-size: 0.88rem;
+    cursor: pointer;
+    margin: 0.05rem 0 0.2rem;
+  }
+  .select-row select:focus {
+    outline: 2px solid var(--neon-purple);
+    outline-offset: 1px;
+  }
+
     .menu-close {
       font-family: inherit;
       font-size: 12px;
@@ -1097,6 +1120,10 @@
               <label class="option-row" for="music-toggle">
                 <input type="checkbox" id="music-toggle" checked />
                 <span>🎵 Background music <small>Chiptune loop while you play — off silences the whole run</small></span>
+              </label>
+              <label class="option-row select-row" for="music-theme-select">
+                <select id="music-theme-select" aria-label="Music theme"></select>
+                <span>🌈 Music theme <small>Changes the loop — chords, tempo and feel</small></span>
               </label>
               <label class="option-row" for="mute-all-toggle">
                 <input type="checkbox" id="mute-all-toggle" />
