@@ -211,21 +211,26 @@
       isEnabled() { return enabled; },
       setMuted(v) { muted = v; },   // FEAT-08: unified mute — silences every channel
       isMuted() { return muted; },
-      // Match pop — short blip, pitch rises slightly with chain depth.
+      // Match pop — bright blip layered with a harmonic sparkle, pitch rises
+      // slightly with chain depth.
       match(chain) {
         const base = 520;
-        tone({ freq: base * (1 + chain * 0.08), type: 'triangle', duration: 0.08, volume: 0.25 });
+        const f = base * (1 + chain * 0.08);
+        tone({ freq: f, type: 'triangle', duration: 0.08, volume: 0.25 });
+        tone({ freq: f * 1.5, type: 'sine', duration: 0.06, volume: 0.10, when: 0.03 });
       },
-      // Movement — soft swish played when the user swaps two gems (attemptSwap,
-      // both the tap path and the swipe path). Short and low so it never masks
-      // the match pop or the invalid thud.
+      // Movement — soft swish with a tiny sparkle played when the user swaps two
+      // gems (attemptSwap, both the tap path and the swipe path). Short and low
+      // so it never masks the match pop or the invalid thud.
       move() {
         noise({ duration: 0.07, volume: 0.12 });
         tone({ freq: 300, type: 'triangle', slideTo: 430, duration: 0.09, volume: 0.16, attack: 0.005 });
+        tone({ freq: 880, type: 'triangle', duration: 0.05, volume: 0.07, when: 0.03 });
       },
-      // Invalid swap — low thud, fast pitch-down envelope.
+      // Invalid swap — low thud with a dissonant blip on top.
       invalid() {
         tone({ freq: 180, type: 'sine', slideTo: 90, duration: 0.12, volume: 0.3 });
+        tone({ freq: 200, type: 'square', duration: 0.06, volume: 0.09, when: 0.02 });
       },
       // Special blast — noise burst + downward sawtooth sweep. Every special
       // type gets its own gain (bomb loudest; cross/diagonal middle; line/
@@ -238,18 +243,30 @@
                 : 0.75)));   // unknown specials get the middle gain
         noise({ duration: 0.18, volume: 0.30 * loudness });
         tone({ freq: 320, type: 'sawtooth', slideTo: 80, duration: 0.2, volume: 0.22 * loudness });
+        tone({ freq: 1200, type: 'triangle', duration: 0.08, volume: 0.10 * loudness, when: 0.02 });
       },
-      // Chain chime — bright 3-note arpeggio; layered on top of the match pop.
+      // Chain chime — bright 3-note arpeggio with a sparkle on top; layered on
+      // top of the match pop.
       chain(n) {
         const offset = Math.min(n, 5) * 0.06;
         tone({ freq: 620, type: 'triangle', duration: 0.08, volume: 0.2, when: offset });
         tone({ freq: 620 * 1.26, type: 'triangle', duration: 0.08, volume: 0.2, when: offset + 0.07 });
         tone({ freq: 620 * 1.5, type: 'triangle', duration: 0.12, volume: 0.2, when: offset + 0.14 });
+        tone({ freq: 620 * 1.8, type: 'sine', duration: 0.07, volume: 0.1, when: offset + 0.2 });
       },
-      // Game over — descending two-note phrase.
+      // Game over — descending two-note phrase with a soft echo of the first note.
       gameOver() {
         tone({ freq: 440, type: 'sine', duration: 0.2, volume: 0.3, when: 0 });
         tone({ freq: 330, type: 'sine', duration: 0.4, volume: 0.3, when: 0.2 });
+        tone({ freq: 440, type: 'sine', duration: 0.15, volume: 0.15, when: 0.45 });
+      },
+      // Stage complete — small rising fanfare with a sparkle on top (FEAT-15),
+      // fired by the stage path on every stage reached.
+      stageComplete() {
+        tone({ freq: 523.25, type: 'triangle', duration: 0.1, volume: 0.2, when: 0 });
+        tone({ freq: 659.25, type: 'triangle', duration: 0.1, volume: 0.2, when: 0.1 });
+        tone({ freq: 783.99, type: 'triangle', duration: 0.18, volume: 0.25, when: 0.2 });
+        tone({ freq: 1046.50, type: 'sine', duration: 0.12, volume: 0.12, when: 0.2 });
       }
     };
   })();
@@ -920,6 +937,7 @@
       score += stage.bonus;
       updateHud();
       showPopup(`✨ Stage ${stageIndex} complete! +${stage.bonus}`);
+      sfx.stageComplete();   // FEAT-15: small rising fanfare on every stage reached
       if (stageIndex === STAGE_LADDER.length) {
         endGame('🎉 You won!');
         return true;

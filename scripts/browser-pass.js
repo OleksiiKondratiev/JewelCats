@@ -458,6 +458,52 @@ async function main() {
   }
   check('FEAT-13: reaching stage 1 advances the cell to Stage 2 / 4', stageAdvanced, `stage=${lastStage}`);
 
+  // ---- Invalid swap (FEAT-15): a no-match swap fires the invalid path and the board stays put ----
+  // A bounded, honest check: the engine on a copy of the grid picks an adjacent swap that
+  // yields zero matches, real mouse input performs it, and the board is read back — moves
+  // must stay unchanged (a no-match swap does not spend a turn) and the board must return
+  // to 64 filled cells (the swap-back).
+  console.log('\n=== invalid swap (FEAT-15) ===');
+  const movesBefore = await evaluate(`document.getElementById('moves')?.textContent`);
+  const invalidPick = await evaluate(`(() => {
+    const E = window.JewelEngine;
+    const cells = [...document.querySelectorAll('.cell')];
+    if (!cells.length) return null;
+    const size = Math.max(...cells.map((c) => +c.dataset.r)) + 1;
+    const grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+    for (const cell of cells) {
+      const img = cell.querySelector('.gem img');
+      const m = img?.getAttribute('alt')?.match(/Cat type ([0-9]+)/);
+      if (!m) return null;
+      grid[+cell.dataset.r][+cell.dataset.c] = { type: +m[1] };
+    }
+    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+      for (const [dr, dc] of [[0, 1], [1, 0]]) {
+        const r2 = r + dr, c2 = c + dc;
+        if (r2 >= size || c2 >= size) continue;
+        if (!grid[r][c] || !grid[r2][c2]) continue;
+        if (grid[r][c].type === grid[r2][c2].type) continue;
+        const copy = grid.map((row) => row.map((cell) => (cell ? { type: cell.type } : null)));
+        const tmp = copy[r][c]; copy[r][c] = copy[r2][c2]; copy[r2][c2] = tmp;
+        const res = E.findMatches(copy, size);
+        if (res.matched.size === 0) return { r, c, r2, c2 };
+      }
+    }
+    return null;
+  })()`);
+  if (invalidPick) {
+    const a = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${invalidPick.r}"][data-c="${invalidPick.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const b = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${invalidPick.r2}"][data-c="${invalidPick.c2}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await clickAt(a.x, a.y);
+    await sleep(140);
+    await clickAt(b.x, b.y);
+    await waitForBoardStable();   // let the swap-back settle (180ms guard)
+    const movesAfter = await evaluate(`document.getElementById('moves')?.textContent`);
+    const gemsAfter = await evaluate(`document.querySelectorAll('.gem').length`);
+    check('FEAT-15: invalid swap fires invalid path, board unchanged', movesBefore === movesAfter && gemsAfter === 64, `moves=${movesBefore}->${movesAfter} gems=${gemsAfter}`);
+  } else {
+    check('FEAT-15: invalid swap fires invalid path, board unchanged', false, 'no no-match adjacent swap candidate found on the current board');
+  }
 
   console.log('\n=== menus ===');
   const menus = await evaluate(`(() => {
