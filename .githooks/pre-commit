@@ -1,0 +1,15 @@
+#!/bin/sh
+# pre-commit — fast gate: unit suite + skills pin
+# Install once: scripts/setup-hooks.sh (sets core.hooksPath=.githooks).
+# Fails the commit if any check fails. Keep this fast — the full local gate
+# (repro harness + security scan) lives in pre-push and in CI.
+
+set -e
+
+echo "pre-commit: unit suite"
+node tests/engine.test.js
+
+echo "pre-commit: skills pin"
+node scripts/skills-verify.js
+
+echo "pre-commit: ok"

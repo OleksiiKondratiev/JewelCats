@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "Pins the installed SKILL.md content of every tracked skill. Verified by `node scripts/skills-verify.js` — do not hand-edit computedHash. Upstream provenance is recorded for grill-me only; the other three are repo-owned.",
+  "note": "Pins the installed SKILL.md content of every tracked skill. Verified by `node scripts/skills-verify.js` — do not hand-edit computedHash. Upstream provenance is recorded for grill-me only; the other five are repo-owned.",
   "skills": {
     "grill-me": {
       "source": "mattpocock/skills",
@@ -23,6 +23,31 @@
       "source": "repo",
       "path": ".agents/skills/work-item/SKILL.md",
       "computedHash": "8ff858f68269b7bf60abd116cd0c31fc6f31b9df467453403c34f488c9686032"
+    },
+    "game-dev-workflow": {
+      "source": "repo",
+      "path": ".agents/skills/game-dev-workflow/SKILL.md",
+      "computedHash": "ac90b0a839d212a7f7c15a09bdd7f58c24249058bed2b1412fb65d4606b74e41"
+    },
+    "code-quality": {
+      "source": "repo",
+      "path": ".agents/skills/code-quality/SKILL.md",
+      "computedHash": "d4758d692e35394a32df5e6b11b1c7c7a3efd3ae5c8d9f1f61434072ac4ce0c7"
+    },
+    "ui-ux": {
+      "source": "repo",
+      "path": ".agents/skills/ui-ux/SKILL.md",
+      "computedHash": "7ad5212708c94ae2e606bfc3c765d85c699e452e55529d5398311c99371a3f68"
+    },
+    "graphics": {
+      "source": "repo",
+      "path": ".agents/skills/graphics/SKILL.md",
+      "computedHash": "ea791eaf916fda85d4e214f223ca086d306a817d430a0a47d940b57972e2e9f1"
+    },
+    "sound-music": {
+      "source": "repo",
+      "path": ".agents/skills/sound-music/SKILL.md",
+      "computedHash": "a5fd4f1fa3874b30e5262b22f062fa644ce2d85c9e07f3c8c389a944bd3d5db0"
     }
   }
 }

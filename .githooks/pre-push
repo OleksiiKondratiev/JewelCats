@@ -1,0 +1,21 @@
+#!/bin/sh
+# pre-push — full local gate: unit + skills pin + repro harness + security scan
+# Install once: scripts/setup-hooks.sh (sets core.hooksPath=.githooks).
+# Fails the push if any check fails. The browser pass lives in CI, not here —
+# it needs a served game (JEWELCATS_URL) and a headless Chromium.
+
+set -e
+
+echo "pre-push: unit suite"
+node tests/engine.test.js
+
+echo "pre-push: skills pin"
+node scripts/skills-verify.js
+
+echo "pre-push: repro harness"
+node docs/bugs/repro.js
+
+echo "pre-push: security scan"
+node scripts/security-scan.js
+
+echo "pre-push: ok"

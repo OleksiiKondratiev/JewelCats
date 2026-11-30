@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main, feat/game-dev-workflow]
+  pull_request:
+    branches: [main]
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Unit suite
+        run: node tests/engine.test.js
+
+      - name: Repro harness
+        run: node docs/bugs/repro.js
+
+      - name: Skills pin
+        run: node scripts/skills-verify.js
+
+      - name: Security scan
+        run: node scripts/security-scan.js
+
+      - name: Serve game
+        run: |
+          python3 -m http.server 5500 &> /tmp/jewelcats-serve.log &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:5500/index.html > /dev/null && exit 0
+            sleep 1
+          done
+          echo "server did not come up" >&2
+          exit 1
+
+      - name: Browser pass
+        run: node scripts/browser-pass.js
+        env:
+          JEWELCATS_URL: http://127.0.0.1:5500/index.html

@@ -17,16 +17,25 @@ personal, machine-specific config and is git-ignored, so a fresh clone has none.
 | `cats/62px/` | Gem sprites |
 | `tests/` | Zero-dependency Node test suite |
 | `docs/bugs/` | Bug / work-item tracker + repro harness |
-| `docs/runbooks/` | Operational procedures (agent skill provenance, refresh, hygiene gate) |
+| `docs/runbooks/` | Operational procedures (agent skill provenance, refresh, hygiene gate, game-developer workflow) |
 | `AGENTS.md` | Instructions for AI coding agents — commands, conventions, validation gate |
-| `.agents/skills/` | Agent skills: `validate-change`, `security-review`, `work-item`, `grill-me` |
+| `.agents/skills/` | Agent skills: `validate-change`, `security-review`, `work-item`, `game-dev-workflow`, `code-quality`, `ui-ux`, `graphics`, `sound-music`, `grill-me` |
+| `.githooks/` | Tracked git hooks: `pre-commit` (fast gate) + `pre-push` (full local gate) — see `scripts/setup-hooks.sh` |
+| `.github/workflows/ci.yml` | CI pipeline: unit, repro, skills-verify, security scan, browser pass |
 
 ## Commands
 
 ```bash
-node tests/engine.test.js   # unit suite (currently 97 assertions, all green)
-node docs/bugs/repro.js     # reproduces the documented engine defects (exit 1 = still broken)
+node tests/engine.test.js      # unit suite
+node docs/bugs/repro.js        # reproduces the documented engine defects (exit 1 = still broken)
+node scripts/skills-verify.js  # skills pin (exit 1 = a tracked skill drifted)
+node scripts/security-scan.js  # static security scan (exit 1 = a finding; review, never silent)
+node scripts/browser-pass.js   # headless-browser pass over the served game
 ```
+
+Hooks (optional but recommended, one-time install via `scripts/setup-hooks.sh`):
+`pre-commit` runs unit + skills-verify; `pre-push` adds repro harness + security scan. The
+browser pass runs in CI, not in a local hook.
 
 ## Contributing / agent instructions
 
@@ -34,7 +43,10 @@ node docs/bugs/repro.js     # reproduces the documented engine defects (exit 1 =
 above, code conventions, the validation gate and where documentation belongs. Repeated procedures
 are packaged as skills under `.agents/skills/` (`SKILL.md` per skill); externally sourced skills
 are pinned in `skills-lock.json` — a verifiable pin checked by `node scripts/skills-verify.js`, see
-[`docs/runbooks/agent-skills.md`](docs/runbooks/agent-skills.md).
+[`docs/runbooks/agent-skills.md`](docs/runbooks/agent-skills.md). The full game-developer workflow
+(plan → grill → document + issue → develop → gate → PR) is documented in
+[`docs/runbooks/agent-workflow.md`](docs/runbooks/agent-workflow.md) and mirrored as a
+[GitHub issue](https://github.com/OleksiiKondratiev/JewelCats/issues/38).
 
 ## Known issues
 

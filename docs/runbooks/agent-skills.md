@@ -16,7 +16,7 @@ BUG-015 (`grill-me` was a no-op).
 The `.gitignore` comment names both halves of the split so it does not drift back. If you add agent
 config, decide which column it belongs to before you create the file.
 
-## Inventory (2026-11-28)
+## Inventory (2026-11-30)
 
 | Skill | Owner | In `skills-lock.json` | Notes |
 |---|---|---|---|
@@ -24,6 +24,11 @@ config, decide which column it belongs to before you create the file.
 | `security-review` | repo | yes | Security checklist |
 | `work-item` | repo | yes | Defect lifecycle through `docs/bugs/` |
 | `grill-me` | external (`mattpocock/skills`) | yes | Body rewritten locally — see below |
+| `game-dev-workflow` | repo | yes | Orchestrator — full game-developer lifecycle |
+| `code-quality` | repo | yes | Highest-level code quality bar |
+| `ui-ux` | repo | yes | UI/UX rules — HUD, menus, input, layout |
+| `graphics` | repo | yes | Graphics rules — sprites, board, specials, effects |
+| `sound-music` | repo | yes | Sound/music rules — sfx, themes, mute, pause |
 
 `grill-me/agents/openai.yaml` is upstream bundle metadata (display name, `allow_implicit_invocation`)
 and is not represented in the lockfile — it is not hashed or verified; the pin covers the `SKILL.md`
@@ -35,7 +40,7 @@ body only.
 checks every entry against the file on disk:
 
 ```bash
-node scripts/skills-verify.js    # exit 0 = all 4 skills match; exit 1 = at least one drift
+node scripts/skills-verify.js    # exit 0 = all 9 skills match; exit 1 = at least one drift
 ```
 
 It fails on three kinds of drift: missing file, hash mismatch, and frontmatter `name` that does not
@@ -75,7 +80,7 @@ git status --porcelain -uall | grep '^??' || echo 'nothing untracked'
 ## Adding or updating a skill
 
 1. `.agents/skills/<name>/SKILL.md`, with frontmatter `name` **matching the directory** and a body
-   under 500 lines (current bodies: 37–66 lines).
+   under 500 lines (current bodies: 37–100 lines).
 2. Prefer extending an existing skill over adding a near-duplicate.
 3. Every tracked skill is pinned in `skills-lock.json` — give it an entry (`path` + `computedHash`
    for repo-owned skills; `source` / `sourceType` / `skillPath` plus those for an externally sourced one),
