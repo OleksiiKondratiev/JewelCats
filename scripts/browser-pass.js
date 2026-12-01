@@ -14,6 +14,9 @@
  * Usage:  node scripts/browser-pass.js [--url <url>] [--headed]
  * Env:    BROWSER_PATH — explicit Chromium-based browser executable
  *         JEWELCATS_URL — default http://127.0.0.1:5500/index.html
+ * Note:   auto-detects macOS (/Applications/...) and Linux
+ *         (/usr/bin/google-chrome, chromium, microsoft-edge, ...) browsers;
+ *         BROWSER_PATH overrides the candidates.
  * Exit:   0 = all checks green, 1 = failure (details on stdout)
  *
  * Screenshots land in /tmp/jewelcats-pass-*.png and are not committed.
@@ -33,9 +36,17 @@ const URL = opt('--url') || DEFAULT_URL;
 
 const BROWSER_CANDIDATES = [
   process.env.BROWSER_PATH,
+  // macOS
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
   '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  // Linux (e.g. GitHub-hosted runners)
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/microsoft-edge',
+  '/usr/bin/microsoft-edge-stable',
 ].filter(Boolean);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

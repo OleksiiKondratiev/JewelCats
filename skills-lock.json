@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "Pins the installed SKILL.md content of every tracked skill. Verified by `node scripts/skills-verify.js` — do not hand-edit computedHash. Upstream provenance is recorded for grill-me only; the other three are repo-owned.",
+  "note": "Pins the installed SKILL.md content of every tracked skill. Verified by `node scripts/skills-verify.js` — do not hand-edit computedHash. Upstream provenance is recorded for the four mattpocock-sourced skills (grill-me, diagnosing-bugs, pr, retro); the other eight are repo-owned.",
   "skills": {
     "grill-me": {
       "source": "mattpocock/skills",
@@ -8,6 +8,27 @@
       "skillPath": "skills/productivity/grill-me/SKILL.md",
       "path": ".agents/skills/grill-me/SKILL.md",
       "computedHash": "ba39719ace650aaba728c52e61e7010bc5dec7d80d26d9825b2bb14e1aceb20a"
+    },
+    "diagnosing-bugs": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/diagnosing-bugs/SKILL.md",
+      "path": ".agents/skills/diagnosing-bugs/SKILL.md",
+      "computedHash": "8871d7f348bec4332f1a2a99a680624772e4e8cab1b154a03314263d2bb68d8e"
+    },
+    "pr": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/pr/SKILL.md",
+      "path": ".agents/skills/pr/SKILL.md",
+      "computedHash": "b1b1c7ea5b432ca4dce6245e065c2cf91c77026d9d15959b1276636cae889c82"
+    },
+    "retro": {
+      "source": "mattpocock/skills",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/retro/SKILL.md",
+      "path": ".agents/skills/retro/SKILL.md",
+      "computedHash": "72138162a50bb240a0e40af76981a237b840b98f08e6f701ecf760fbbd7bfac0"
     },
     "security-review": {
       "source": "repo",
@@ -23,6 +44,31 @@
       "source": "repo",
       "path": ".agents/skills/work-item/SKILL.md",
       "computedHash": "8ff858f68269b7bf60abd116cd0c31fc6f31b9df467453403c34f488c9686032"
+    },
+    "game-dev-workflow": {
+      "source": "repo",
+      "path": ".agents/skills/game-dev-workflow/SKILL.md",
+      "computedHash": "284c72d2ed3b37207bd678df3588e3faac523bdef175ed181cda6c8cc12ca457"
+    },
+    "code-quality": {
+      "source": "repo",
+      "path": ".agents/skills/code-quality/SKILL.md",
+      "computedHash": "d4758d692e35394a32df5e6b11b1c7c7a3efd3ae5c8d9f1f61434072ac4ce0c7"
+    },
+    "ui-ux": {
+      "source": "repo",
+      "path": ".agents/skills/ui-ux/SKILL.md",
+      "computedHash": "7ad5212708c94ae2e606bfc3c765d85c699e452e55529d5398311c99371a3f68"
+    },
+    "graphics": {
+      "source": "repo",
+      "path": ".agents/skills/graphics/SKILL.md",
+      "computedHash": "ea791eaf916fda85d4e214f223ca086d306a817d430a0a47d940b57972e2e9f1"
+    },
+    "sound-music": {
+      "source": "repo",
+      "path": ".agents/skills/sound-music/SKILL.md",
+      "computedHash": "a5fd4f1fa3874b30e5262b22f062fa644ce2d85c9e07f3c8c389a944bd3d5db0"
     }
   }
 }

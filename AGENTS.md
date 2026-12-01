@@ -14,8 +14,9 @@ minimal supervision. Success is measured by repository progress, not conversatio
 ## Project
 
 JewelCats — vanilla-JS HTML5 match-3 game. No build step, no package manager, no runtime or dev
-dependencies, no CI pipeline. Do not introduce frameworks, bundlers, linters or dependencies
-unless the user explicitly asks.
+dependencies. CI via GitHub Actions (`.github/workflows/ci.yml`). Do not introduce frameworks,
+bundlers, linters or dependencies — the repo is zero-dep; new tooling is a deliberate, recorded
+decision, never a silent default.
 
 | Path | Role |
 |---|---|
@@ -28,13 +29,17 @@ unless the user explicitly asks.
 | `.agents/skills/` | repo skills; `skills-lock.json` pins every tracked skill and `node scripts/skills-verify.js` verifies it |
 | `scripts/skills-verify.js` | zero-dependency verifier for the skills pin |
 | `scripts/browser-pass.js` | zero-dependency headless-browser pass over the game — see "Browser pass" below |
+| `scripts/security-scan.js` | zero-dependency static security scan — no innerHTML/eval/secrets/machine paths |
+| `.githooks/` | tracked git hooks: `pre-commit` (fast gate) + `pre-push` (full local gate) |
+| `.github/workflows/ci.yml` | CI pipeline — `gate` job (unit, repro, skills-verify, security scan) always; `browser-pass` job only when game files changed |
 
 ## Commands
 
 ```bash
-node tests/engine.test.js   # unit suite — must stay green (152 assertions)
-node docs/bugs/repro.js     # defect harness — exit 1 = a documented defect is still present
+node tests/engine.test.js      # unit suite — must stay green (152 assertions)
+node docs/bugs/repro.js        # defect harness — exit 1 = a documented defect is still present
 node scripts/skills-verify.js  # skills pin — exit 1 = a tracked skill drifted
+node scripts/security-scan.js  # static security scan — exit 1 = a finding (review, never silent)
 node scripts/browser-pass.js   # headless-browser pass over the game — exit 1 = a check failed
 ```
 
@@ -65,11 +70,64 @@ node scripts/browser-pass.js --headed           # watch it play
 JEWELCATS_URL=http://127.0.0.1:5500/index.html node scripts/browser-pass.js   # custom target
 ```
 
-Requires a Chromium-based browser on the machine and Node >= 22 (zero dependencies). The
+Requires a Chromium-based browser on the machine (macOS `/Applications/...` or Linux `/usr/bin/google-chrome`, `chromium`, `microsoft-edge`, ... — `BROWSER_PATH` overrides) and Node >= 22 (zero dependencies). The
 chrome-devtools MCP tools also work on machines with Google Chrome installed; the script exists so
 the pass is repeatable headlessly and needs no interactive browser. This is the required gate for
-any change to `game.js`, `index.html` or `board-fit.js` — the unit suite alone does not cover the
-DOM layer.
+any change to `game.js`, `index.html`, `engine.js`, `board-fit.js` or `cats/` — the unit suite alone does not cover the
+DOM layer. In CI it runs in a separate `browser-pass` job, gated on a game-file-change check — skills/docs/infra/agent changes skip it (the game was not touched).
+
+## Game-developer workflow
+
+The operational lifecycle every change in this repository follows. The agent is a game developer:
+design, build, test, ship — at the highest level of code quality, keeping everything simple,
+predictable and clear. Full source of truth: [`docs/runbooks/agent-workflow.md`](docs/runbooks/agent-workflow.md).
+
+1. **Plan** — understand the ask and the surface it touches. Read only what the task needs.
+2. **Grill** — invoke `grill-me` and resolve every material decision before writing code. Ask
+   everything in one planning round; resolve everything else autonomously. Never implement while
+   questions remain open.
+3. **Document + issue** — write the related MD file, then open a mirrored GitHub issue.
+4. **Develop** — smallest change that fully solves the problem; match existing patterns. Route
+   the domain skills (table below) by touched surface.
+5. **Gate** — `node tests/engine.test.js` → `node docs/bugs/repro.js` →
+   `node scripts/skills-verify.js` → `node scripts/security-scan.js` → `node scripts/browser-pass.js`.
+   All green; report any check that cannot run.
+6. **PR** — open a PR against `main` with before/after evidence. Never merge; the human merges.
+
+### Routing table — touched surface → skill
+
+| Surface touched | Skill to invoke |
+|---|---|
+| game loop, rules, `engine.js`, `game.js` logic | `code-quality` (+ `validate-change` at the gate) |
+| HUD, options, help, menus, input, CSS, board-fit | `ui-ux` |
+| sprites, assets, board visuals, effects, glow | `graphics` |
+| sfx, music, audio bus, themes, mute/pause | `sound-music` |
+| bug diagnosis (tight loop → fix) | `diagnosing-bugs` |
+| PR body (evidence, merge danger) | `pr` |
+| end-of-session environment improvement | `retro` |
+| anything shippable | `code-quality` |
+
+Skills are explicit-invocation (`disable-model-invocation: true`) — invoke on purpose, not on a
+timer. This keeps token spend minimal.
+
+### Quality bar
+
+- Highest code quality: clean, simple, predictable, clear. Simplest correct solution; no
+  cleverness, no speculative abstraction, no new dependencies.
+- Casual game: a player understands the game in seconds; code is just as legible.
+- Smallest change that fully solves the problem; match existing patterns; 2-space indent,
+  semicolons, `const`/`let`, camelCase, template literals, no classes.
+- `game.js` must not grow rules — anything testable belongs in `engine.js` (BUG-008).
+
+### Token economics
+
+- Minimal context: read only what the task needs; reuse findings; never re-verify what a gate
+  already proved.
+- No reasoning dumps, no over-thinking: answer directly, do the work, stop when the gate is green.
+- One planning round, then autonomous development — never stop during execution for a decision,
+  approval or sign-off that has a repo-native default; record what shipped in the report/PR.
+- The machine-local `.vscode/settings.json` (git-ignored) is where token-limit settings live;
+  the tracked policy lives in this file. Keep `maxTokens` sane and `preserve_thinking` false.
 
 ## Behavior
 
@@ -135,9 +193,7 @@ Full checklist: skill `security-review`.
 
 ## CI/CD
 
-This repository has no pipeline. If one is introduced, search and extend existing workflows before
-creating new ones, consolidate duplicates, and prefer a single maintainable pipeline covering
-build, test, lint, type, security and dependency scanning.
+CI runs via GitHub Actions (`.github/workflows/ci.yml`) as two jobs, no duplicates: `gate` (unit suite, repro harness, skills-verify, security scan — always) and `browser-pass` (the headless DOM-layer game check — only when the game surface changed). If a new job is needed, extend the existing workflow rather than adding a parallel one. The `browser-pass` job is the required gate for any change to `game.js`, `index.html`, `engine.js`, `board-fit.js` or `cats/` — the unit suite alone does not cover the DOM layer; skills/docs/infra/agent changes skip it.
 
 ## Code review
 
@@ -152,7 +208,8 @@ CI workflows, skills. Improve an existing reusable asset before creating a new o
 
 Skills live in `.agents/skills/<name>/SKILL.md` with `name` + `description` frontmatter; `name`
 must match the directory, and the body stays under 500 lines. This repository ships
-`validate-change`, `security-review`, `work-item` (plus `grill-me`, externally sourced and recorded in
+`validate-change`, `security-review`, `work-item`, `game-dev-workflow`, `code-quality`,
+`ui-ux`, `graphics`, `sound-music` (plus `grill-me`, externally sourced and recorded in
 `skills-lock.json`, which pins every tracked skill and is verified by `node scripts/skills-verify.js`.
 Skill provenance and the refresh procedure are documented in `docs/runbooks/agent-skills.md`.
 
