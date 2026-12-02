@@ -801,6 +801,102 @@ console.log('scoring — plain 3-match, run of 4, blast row wipe, 2-step chain')
   }
 }
 
+// ---------- Rocks / blocked cells (FEAT-19) ----------
+console.log('placeRocks — deterministic, counted, never in the trap corner');
+{
+  const a = E.placeRocks(8, 4, 1234);
+  const b = E.placeRocks(8, 4, 1234);
+  eq(keysOf(a), keysOf(b), 'same seed + count → same rock set');
+  eq(a.size, 4, 'placeRocks places exactly `count` rocks (or the candidate cap)');
+  const wrong = [...a].filter((k) => { const [r, c] = k.split('-').map(Number); return r >= 6 && c <= 2; });
+  eq(wrong, [], 'no rocks in the bottom-left trap corner (rows 6-7 × cols 0-2)');
+  const empty = E.placeRocks(8, 0, 1234);
+  eq(empty.size, 0, 'count 0 → empty set');
+}
+
+console.log('buildBoard — blocked cells stay null; board is playable');
+{
+  const blocked = E.placeRocks(8, 3, 42);
+  const g = E.buildBoard(8, 6, () => 0.37, blocked);
+  let nullsInBlocked = 0, nullsOutsideBlocked = 0, gemsInBlocked = 0;
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const k = `${r}-${c}`;
+      if (blocked.has(k)) {
+        if (g[r][c] === null) nullsInBlocked++;
+        else gemsInBlocked++;
+      } else if (g[r][c] === null) nullsOutsideBlocked++;
+    }
+  }
+  eq(nullsInBlocked, 3, 'every blocked cell stays null (3 rocks)');
+  eq(gemsInBlocked, 0, 'no rock cell holds a gem');
+  eq(nullsOutsideBlocked, 0, 'every live cell is filled');
+  assert(E.hasPossibleMove(g, 8, blocked), 'board with rocks still has a legal move');
+  // 500 seeded boards with rocks — match-free and playable
+  for (let i = 0; i < 500; i++) {
+    const rocks = E.placeRocks(8, 5, 1000 + i);
+    const board = E.buildBoard(8, 6, () => (i * 0.137 + 0.11) % 1, rocks);
+    assert(E.findMatches(board, 8).matched.size === 0, 'seeded rock board is match-free');
+    assert(E.hasPossibleMove(board, 8, rocks), 'seeded rock board has a legal move');
+  }
+}
+
+console.log('applyGravity — rocks never move; gems never cross a rock');
+{
+  // A rock in the middle of column 2: gems above it stay in the top segment,
+  // gems below stay in the bottom segment, and the rock cell stays null.
+  const blocked = new Set(['3-2']);
+  const g = E.makeGrid(8, (r, c) => (r === 3 && c === 2) ? null : E.gem((r + c) % 6));
+  E.applyGravity(g, 8, () => E.gem(0), blocked);
+  assert(g[3][2] === null, 'the rock cell stays null after gravity');
+  // Both segments of every column are fully filled after gravity.
+  let topFilled = true, bottomFilled = true;
+  for (let r = 0; r <= 3; r++) for (let c = 0; c < 8; c++) if (g[r][c] === null && !blocked.has(`${r}-${c}`)) topFilled = false;
+  for (let r = 4; r < 8; r++) for (let c = 0; c < 8; c++) if (g[r][c] === null && !blocked.has(`${r}-${c}`)) bottomFilled = false;
+  assert(topFilled && bottomFilled, 'both segments of every column are fully filled after gravity');
+  // The rock cell's column: the top segment (rows 0..3) holds 4 gems, the bottom (rows 4..7) holds 4.
+  let topCount = 0, bottomCount = 0;
+  for (let r = 0; r <= 3; r++) if (g[r][2]) topCount++;
+  for (let r = 4; r < 8; r++) if (g[r][2]) bottomCount++;
+  eq([topCount, bottomCount], [3, 4], 'rock column: top segment is full below the rock, bottom is full');
+  // In every other column, all 8 rows are filled.
+  for (let c = 0; c < 8; c++) {
+    if (c === 2) continue;
+    let count = 0;
+    for (let r = 0; r < 8; r++) if (g[r][c]) count++;
+    eq(count, 8, `column ${c}: fully filled (${count}/8)`);
+  }
+}
+
+console.log('hasPossibleMove — swaps touching rocks are skipped');
+{
+  // Clean, match-free base: cell (r,c) = gem((3r + c) % 7) — no horizontal run,
+  // no vertical run (3 is coprime with 7), no diagonal run. Override the bottom-
+  // row trap cells so the ONLY legal move is the planted swap (7,2)<->(6,2),
+  // which makes the bottom row cols 0..2 = 1,1,1.
+  const g = E.makeGrid(8, (r, c) => E.gem((3 * r + c) % 7));
+  g[7][0] = E.gem(1); g[7][1] = E.gem(1); g[7][2] = E.gem(2);
+  g[6][2] = E.gem(1);
+  assert(E.hasPossibleMove(g, 8), 'unblocked board: the planted trap move exists');
+
+  // Block the planted swap's cell — the only move is impossible.
+  assert(!E.hasPossibleMove(g, 8, new Set(['6-2'])), 'rock on the planted swap cell → no legal move');
+
+  // Block a cell that the planted move never touches — the move still works.
+  assert(E.hasPossibleMove(g, 8, new Set(['3-3'])), 'rock elsewhere → the planted move still works');
+}
+
+console.log('collectSpecialClears — blast cells on rocks are never added');
+{
+  const g = E.makeGrid(8, () => E.gem(0));
+  g[2][2] = E.gem(0, 'bomb');
+  const matched = new Set(['2-2']);
+  const blocked = new Set(['1-1', '3-1', '2-3']);
+  const extra = E.collectSpecialClears(matched, g, 8, blocked);
+  assert(!extra.has('1-1') && !extra.has('3-1') && !extra.has('2-3'), 'blast cells landing on rocks are excluded');
+  assert(extra.has('2-2') && extra.has('1-3') && extra.has('3-3') && extra.has('2-1'), 'non-rock blast cells are still added');
+}
+
 // ---------- Summary ----------
 console.log('\n----------------------------------------');
 console.log(`Passed: ${passed}   Failed: ${failed}`);

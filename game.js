@@ -9,9 +9,9 @@
   // ---- Config ----
   const SIZE = 8;                 // 8x8 grid
   const GEM_TYPES = 6;            // number of jewel colors
-  const START_TIME = 60;
-  // FEAT-16: max moves per run — chosen in Options (10 / 20 / 40 / off).
-  // `null` = no limit (off). Default 20. Persists across runs (not per-run).
+  // FEAT-16: max moves per stage — chosen in Options (10 / 20 / 40 / off).
+  // `null` = no limit (off). Default 20. Persists across runs (not per-stage).
+  // Note: the max-moves cap is applied per stage (each stage entry resets it).
   let maxMoves = 20;
   // ---- Scoring rule (single, documented here; engine.js scoreFor() is the implementation) ----
   // points = clearedCells × MATCH_BASE × (1 + chain × CHAIN_BONUS / 100)
@@ -23,20 +23,39 @@
   const CHAIN_BONUS = 25;         // percent per chain level multiplier step
 
   // ---- High-score persistence (FEAT-08) ----
-  // Single localStorage key; read on boot, written in endGame. Null-safe —
+  // Single localStorage key; read on boot, written in failStage/winStage. Null-safe —
   // private-browsing / disabled storage falls back to 0 and never persists.
   const HIGH_SCORE_KEY = 'jewelcats.highscore';
 
-  // ---- Score-to-beat stage ladder (FEAT-08) ----
-  // Tunable in one place (not in engine.js — a game-state concern, not a rule).
-  // Each stage awards a bonus on top of the matched score; the final stage ends
-  // the run with "🎉 You won!".
-  const STAGE_LADDER = [
-    { threshold: 3000, bonus: 500 },
-    { threshold: 6000, bonus: 750 },
-    { threshold: 10000, bonus: 1000 },
-    { threshold: 15000, bonus: 1500 }
+  // ---- 10-stage ladder (FEAT-19) ----
+  // Each stage has a gate (matches + optional points scored in the stage), a
+  // rock count (stage 5+) and a Time Attack budget. Rocks are derived
+  // deterministically from (runSeed, stageIndex) via the engine's placeRocks.
+  // A stage clears only when EVERY gate condition is met when the board settles.
+  const STAGES = [
+    { matches: 6,  points: 0,   rocks: 0,  timeAttack: 120 },   // stage 1
+    { matches: 8,  points: 0,   rocks: 0,  timeAttack: 120 },   // stage 2
+    { matches: 10, points: 0,   rocks: 0,  timeAttack: 120 },   // stage 3
+    { matches: 12, points: 0,   rocks: 0,  timeAttack: 150 },   // stage 4
+    { matches: 14, points: 300, rocks: 3,  timeAttack: 180 },   // stage 5
+    { matches: 16, points: 400, rocks: 4,  timeAttack: 180 },   // stage 6
+    { matches: 18, points: 500, rocks: 6,  timeAttack: 240 },   // stage 7
+    { matches: 20, points: 600, rocks: 7,  timeAttack: 300 },   // stage 8
+    { matches: 22, points: 700, rocks: 8,  timeAttack: 360 },   // stage 9
+    { matches: 25, points: 800, rocks: 10, timeAttack: 360 },   // stage 10
   ];
+
+  // ---- Time Attack persistence (FEAT-19) ----
+  // Persisted in localStorage; default off. Toggling mid-stage does NOT restart
+  // the clock — it applies from the next stage entry.
+  const TIME_ATTACK_KEY = 'jewelcats.timeAttack';
+
+  // ---- Run persistence (FEAT-19) — Continue ----
+  // The saved run lives in one key: { stageIndex, runSeed, board, stageScore,
+  // stageMatches, moves, timeLeft, runTotal }. Written on advance / settle /
+  // pause / pagehide; kept on fail (so Continue can restore the failed stage);
+  // cleared on win.
+  const RUN_KEY = 'jewelcats.run';
 
   const CAT_IMAGES = [
     '1_red_cat.png',
@@ -68,9 +87,13 @@
   const helpPanel = document.getElementById('help-panel');
   const optionsCloseBtn = document.getElementById('options-close-btn');
   const helpCloseBtn = document.getElementById('help-close-btn');
-  const timerToggle = document.getElementById('timer-toggle');
+  const timeAttackToggle = document.getElementById('time-attack-toggle');
   const maxMovesSlider = document.getElementById('max-moves-slider');
   const maxMovesValue = document.getElementById('max-moves-value');
+  const creditsBlock = document.getElementById('credits-block');
+  const overlaySecondary = document.getElementById('overlay-secondary');
+  const continueBtn = document.getElementById('continue-btn');
+  const newGameBtn = document.getElementById('new-game-btn');
   const soundToggle = document.getElementById('sound-toggle');
   const musicToggle = document.getElementById('music-toggle');
   const muteAllToggle = document.getElementById('mute-all-toggle');
@@ -78,6 +101,7 @@
   const resetHighScoreBtn = document.getElementById('reset-high-score-btn');
   const highScoreEl = document.getElementById('high-score');
   const stageEl = document.getElementById('stage');
+  const hintEl = document.getElementById('hint-msg');
 
   // ---- State ----
   let grid = [];                 // grid[row][col] = gem object | null
@@ -89,18 +113,24 @@
   let timerId = null;
   // Explicit game state machine: 'idle' (boot) -> 'playing' -> 'paused' -> 'over'
   let state = 'idle';
+  // What put the overlay on screen — drives the overlay's primary CTA.
+  // 'idle' (start / continue), 'paused' (resume), 'failed' (retry), 'won' (new game).
+  let lastResult = 'idle';
   // Monotonic run token: every scheduled async step captures it and no-ops
-  // once it changes (pause / endGame / new game). BUG-006.
+  // once it changes (pause / stage fail / advance / new game). BUG-006.
   let runId = 0;
   // Menu session bookkeeping: a modal menu (Options / Help) is the visible
   // surface over the board. While it is open the footer is inert and the run is
   // frozen — the menu open/close path is the single source of state truth.
   let menuOpen = false;
   let menuPausedByUs = false;
-  // Live timer toggle (FEAT-06): when off the clock freezes, shows ∞ and never
-  // ends the run on timeout. Persists across games (FEAT-10) — never reset by startGame.
-  let timerEnabled = true;
-  // High score (FEAT-08): lifetime record — read on boot, written in endGame,
+  // Time Attack (FEAT-19): persisted in localStorage (default off). Toggling
+  // mid-stage does NOT restart the clock — it applies from the next stage entry.
+  let timeAttack = loadTimeAttack();
+  // Whether THIS stage's clock is running (set at stage entry). When off, the
+  // HUD shows ∞ and the run never ends on timeout.
+  let timeAttackRunning = false;
+  // High score (FEAT-08): lifetime record — read on boot, written in failStage/winStage,
   // NOT reset on a new game (only via the Options reset button).
   let highScore = loadHighScore();
   // Unified mute (FEAT-08): silences both audio channels (sound + music) at once.
@@ -110,12 +140,18 @@
   // Prior Sound/Music state saved when mute-all engages (FEAT-11) — restored on
   // release so the individual toggles come back exactly as they were.
   let prevAudio = null;
-  // Score-to-beat stage ladder (FEAT-08): 0 = not started; 1..4 = stages reached.
-  // Per-run only — reset to 0 on each startGame.
+  // 10-stage ladder (FEAT-19): 0 = stage 1; advances on gate-met.
   let stageIndex = 0;
+  // Per-stage runtime state (FEAT-19): resets on every stage entry.
+  let stageScore = 0;          // points earned in the current stage
+  let stageMatches = 0;        // matches accumulated in the current stage
+  let runSeed = 0;             // run-level seed for deterministic rock placement
+  let blockedSet = new Set();  // rock cells for the current stage
+  // Saved run snapshot (FEAT-19 Continue): set on saveRun; null = no saved run.
+  let savedRun = null;
 
   // ---- High-score persistence (FEAT-08) ----
-  // Read on boot; written in endGame. Null-safe — private browsing / disabled
+  // Read on boot; written in failStage/winStage. Null-safe — private browsing / disabled
   // storage falls back to 0 and never persists.
   function loadHighScore() {
     try {
@@ -126,6 +162,81 @@
   }
   function saveHighScore() {
     try { localStorage.setItem(HIGH_SCORE_KEY, String(highScore)); } catch (e) { /* no persistence */ }
+  }
+
+  // ---- Time Attack persistence (FEAT-19) ----
+  // Read on boot; written on toggle. Default off. Toggling mid-stage does NOT
+  // restart the clock — it applies from the next stage entry.
+  function loadTimeAttack() {
+    try {
+      const raw = localStorage.getItem(TIME_ATTACK_KEY);
+      if (raw === 'true') return true;
+      if (raw === 'false') return false;
+      return false;
+    } catch (e) { return false; }
+  }
+  function saveTimeAttack() {
+    try { localStorage.setItem(TIME_ATTACK_KEY, String(timeAttack)); } catch (e) { /* no persistence */ }
+  }
+
+  // ---- Run persistence (FEAT-19 Continue) ----
+  // The saved run lives in one key. Written on advance / settle / pause /
+  // pagehide; kept on fail (so Continue can restore the failed stage); cleared on win.
+  function loadRun() {
+    try {
+      const raw = localStorage.getItem(RUN_KEY);
+      if (!raw) return null;
+      const run = JSON.parse(raw);
+      if (!run || typeof run !== 'object') return null;
+      if (!Number.isInteger(run.stageIndex) || run.stageIndex < 0 || run.stageIndex >= STAGES.length) return null;
+      return run;
+    } catch (e) { return null; }
+  }
+  function saveRun() {
+    // Only persist a stage that is actually in progress (playing or paused).
+    if (state !== 'playing' && state !== 'paused') { clearRun(); return; }
+    try {
+      // Serialize the grid: each cell is null (rock or empty) or a gem.
+      const board = grid.map((row) => row.map((cell) => {
+        if (!cell) return null;
+        return { type: cell.type, special: cell.special, dir: cell.dir };
+      }));
+      const run = {
+        stageIndex,
+        runSeed,
+        board,
+        stageScore,
+        stageMatches,
+        moves,
+        timeLeft,
+        timeAttackRunning,
+        runTotal: score,
+      };
+      localStorage.setItem(RUN_KEY, JSON.stringify(run));
+      savedRun = run;
+    } catch (e) { /* no persistence */ }
+  }
+  function clearRun() {
+    try { localStorage.removeItem(RUN_KEY); } catch (e) { /* no persistence */ }
+    savedRun = null;
+  }
+
+  // ---- 10-stage ladder helpers (FEAT-19) ----
+  function currentStage() {
+    return STAGES[stageIndex];
+  }
+  // A stage clears when EVERY gate condition is met when the board settles.
+  function stageGateMet() {
+    const s = currentStage();
+    if (stageMatches < s.matches) return false;
+    if (s.points > 0 && stageScore < s.points) return false;
+    return true;
+  }
+  function stageGoalLabel() {
+    const s = currentStage();
+    const parts = [`${s.matches} match${s.matches === 1 ? '' : 'es'}`];
+    if (s.points > 0) parts.push(`${s.points} pts`);
+    return `Goal: ${parts.join(' + ')}`;
   }
 
   // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb' | 'cross' | 'diagonal' | 'rainbow', dir: null | 'h' | 'v' | 'd+' | 'd-', id }
@@ -155,94 +266,265 @@
     return { ensure, get: () => ctx };
   })();
 
-  // ---- Shared audio bus (FEAT-18): dry + wet (reverb/delay) + compressor ----
-  // One chain per page load, shared by the sfx and music modules. Every
-  // synthesized note routes dry → compressor → destination, and a small wet
-  // send → reverb (generated impulse) + delay → compressor → destination.
-  // Zero assets — the impulse response is generated at runtime. The chain is
-  // created lazily on the first note (after the first Start click) and cached.
+  // ---- Shared audio bus (FEAT-20): music/sparkle/deep channels + ambient sends ----
+  // One chain per page load, shared by the sfx and music modules. Every note
+  // routes to a filtered dry channel (music / sparkle / deep / dry), and a small
+  // wet send -> reverb (generated impulse) + staggered echo -> compressor ->
+  // destination. Zero assets — the impulse response is generated at runtime.
   const audioBus = (() => {
     let bus = null;
 
-    function makeImpulse(c, duration, decay) {
-      const length = Math.max(1, Math.floor(c.sampleRate * duration));
-      const buffer = c.createBuffer(2, length, c.sampleRate);
-      for (let ch = 0; ch < 2; ch++) {
-        const data = buffer.getChannelData(ch);
+    function createImpulse(c, seconds = 3.6, decay = 3.0) {
+      const length = Math.floor(c.sampleRate * seconds);
+      const impulse = c.createBuffer(2, length, c.sampleRate);
+      for (let channel = 0; channel < 2; channel++) {
+        const data = impulse.getChannelData(channel);
         for (let i = 0; i < length; i++) {
-          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+          const progress = i / length;
+          const envelope = Math.pow(1 - progress, decay);
+          const noise = Math.random() * 2 - 1;
+          const modulation =
+            0.82 +
+            0.10 * Math.sin(i * 0.0007 + channel * 1.7) +
+            0.08 * Math.sin(i * 0.0019 + channel * 0.8);
+          data[i] = noise * envelope * modulation;
         }
       }
-      return buffer;
+      return impulse;
     }
 
     function ensure() {
+      if (bus) return bus;
       const c = audioCtx.ensure();
       if (!c) return null;
-      if (bus) return bus;
 
+      const dry = c.createGain();
+      const wet = c.createGain();
+      const music = c.createGain();
+      const sparkle = c.createGain();
+      const deep = c.createGain();
+      const ambientWet = c.createGain();
+
+      const dryMix = c.createGain();
+      const wetMix = c.createGain();
+      const master = c.createGain();
       const compressor = c.createDynamicsCompressor();
-      compressor.threshold.value = -18;
-      compressor.knee.value = 6;
-      compressor.ratio.value = 4;
-      compressor.attack.value = 0.003;
-      compressor.release.value = 0.28;
+
+      const musicHighPass = c.createBiquadFilter();
+      musicHighPass.type = 'highpass';
+      musicHighPass.frequency.value = 55;
+      musicHighPass.Q.value = 0.5;
+
+      const musicLowPass = c.createBiquadFilter();
+      musicLowPass.type = 'lowpass';
+      musicLowPass.frequency.value = 4100;
+      musicLowPass.Q.value = 0.55;
+
+      const sparkleHighPass = c.createBiquadFilter();
+      sparkleHighPass.type = 'highpass';
+      sparkleHighPass.frequency.value = 700;
+      sparkleHighPass.Q.value = 0.45;
+
+      const sparkleLowPass = c.createBiquadFilter();
+      sparkleLowPass.type = 'lowpass';
+      sparkleLowPass.frequency.value = 7200;
+      sparkleLowPass.Q.value = 0.4;
+
+      const deepHighPass = c.createBiquadFilter();
+      deepHighPass.type = 'highpass';
+      deepHighPass.frequency.value = 30;
+      deepHighPass.Q.value = 0.5;
+
+      const deepLowPass = c.createBiquadFilter();
+      deepLowPass.type = 'lowpass';
+      deepLowPass.frequency.value = 600;
+      deepLowPass.Q.value = 0.7;
+
+      const reverbHighPass = c.createBiquadFilter();
+      reverbHighPass.type = 'highpass';
+      reverbHighPass.frequency.value = 180;
+      reverbHighPass.Q.value = 0.5;
+
+      const reverbLowPass = c.createBiquadFilter();
+      reverbLowPass.type = 'lowpass';
+      reverbLowPass.frequency.value = 5000;
+      reverbLowPass.Q.value = 0.45;
+
+      const convolver = c.createConvolver();
+      convolver.buffer = createImpulse(c);
+
+      const delayA = c.createDelay(1);
+      const delayB = c.createDelay(1);
+      delayA.delayTime.value = 0.23;
+      delayB.delayTime.value = 0.31;
+
+      const delayGainA = c.createGain();
+      const delayGainB = c.createGain();
+      delayGainA.gain.value = 0.06;
+      delayGainB.gain.value = 0.045;
+
+      const deepRoomSend = c.createGain();
+      deepRoomSend.gain.value = 0.07;
+
+      dryMix.gain.value = 0.76;
+      wetMix.gain.value = 0.20;
+      master.gain.value = 0.82;
+
+      compressor.threshold.value = -16;
+      compressor.knee.value = 18;
+      compressor.ratio.value = 2.2;
+      compressor.attack.value = 0.012;
+      compressor.release.value = 0.32;
+
+      // Existing compatibility paths (effects connect through dry/wet).
+      dry.connect(dryMix);
+      wet.connect(reverbHighPass);
+
+      // Warm music path.
+      music.connect(musicHighPass);
+      musicHighPass.connect(musicLowPass);
+      musicLowPass.connect(dryMix);
+
+      // Bright but controlled sparkle path.
+      sparkle.connect(sparkleHighPass);
+      sparkleHighPass.connect(sparkleLowPass);
+      sparkleLowPass.connect(dryMix);
+
+      // Deep, mostly dry bass path.
+      deep.connect(deepHighPass);
+      deepHighPass.connect(deepLowPass);
+      deepLowPass.connect(dryMix);
+      deepLowPass.connect(deepRoomSend);
+      deepRoomSend.connect(reverbHighPass);
+
+      // Ambient send, including two subtle staggered echoes.
+      ambientWet.connect(reverbHighPass);
+      ambientWet.connect(delayA);
+      ambientWet.connect(delayB);
+      delayA.connect(delayGainA);
+      delayB.connect(delayGainB);
+      delayGainA.connect(reverbHighPass);
+      delayGainB.connect(reverbHighPass);
+
+      // Reverb path.
+      reverbHighPass.connect(reverbLowPass);
+      reverbLowPass.connect(convolver);
+      convolver.connect(wetMix);
+
+      // One final output path only.
+      dryMix.connect(master);
+      wetMix.connect(master);
+      master.connect(compressor);
       compressor.connect(c.destination);
 
-      // Dry path: every note hits the compressor directly.
-      const dry = c.createGain();
-      dry.connect(compressor);
-
-      // Wet path: reverb (generated impulse) + echo, both feeding the same
-      // compressor so the tail never clips the dry path.
-      const wet = c.createGain();
-      const reverb = c.createConvolver();
-      reverb.buffer = makeImpulse(c, 1.2, 2.2);
-      const reverbGain = c.createGain();
-      reverbGain.gain.value = 0.18;
-      wet.connect(reverb); reverb.connect(reverbGain); reverbGain.connect(compressor);
-
-      const delay = c.createDelay(1.2);
-      delay.delayTime.value = 0.26;
-      const delayFb = c.createGain(); delayFb.gain.value = 0.25;
-      const delayGain = c.createGain(); delayGain.gain.value = 0.10;
-      delay.connect(delayGain); delayGain.connect(compressor);
-      delay.connect(delayFb); delayFb.connect(delay);
-      wet.connect(delay);
-
-      bus = { dry, wet, compressor };
+      bus = {
+        dry,
+        wet,
+        music,
+        sparkle,
+        deep,
+        ambientWet,
+        dryMix,
+        wetMix,
+        master,
+        musicLowPass,
+        sparkleLowPass,
+        deepLowPass
+      };
       return bus;
     }
 
-    return { ensure };
+    function setAmbience(amount) {
+      const b = ensure();
+      const c = audioCtx.ensure();
+      if (!b || !c) return;
+
+      const value = Math.max(0, Math.min(1, Number(amount) || 0));
+      const now = c.currentTime;
+
+      b.wetMix.gain.setTargetAtTime(0.08 + value * 0.24, now, 0.08);
+      b.dryMix.gain.setTargetAtTime(0.90 - value * 0.20, now, 0.08);
+      b.musicLowPass.frequency.setTargetAtTime(
+        5600 - value * 2200,
+        now,
+        0.12
+      );
+    }
+
+    function setMasterVolume(volume) {
+      const b = ensure();
+      const c = audioCtx.ensure();
+      if (!b || !c) return;
+
+      const value = Math.max(0, Math.min(1, Number(volume) || 0));
+      b.master.gain.setTargetAtTime(value, c.currentTime, 0.04);
+    }
+
+    return { ensure, setAmbience, setMasterVolume };
   })();
 
-  // ---- Sound effects (FEAT-04/18): procedural Web Audio, zero assets ----
-  // Every sound is synthesized (oscillators + gain envelopes, or a generated
-  // noise buffer) — nothing is fetched or loaded. `enabled` is the master toggle
-  // from the Options menu. All calls are no-ops when the context is null/unborn
+  // ---- Sound effects (FEAT-04/18/20): procedural Web Audio, zero assets ----
+  // Every sound is synthesized (oscillators + gain envelopes, or a cached noise
+  // buffer) — nothing is fetched or loaded. `enabled` is the master toggle from
+  // the Options menu. All calls are no-ops when the context is null/unborn
   // (before the first Start, after a hard reload, or in a non-browser context).
   const sfx = (() => {
     let enabled = true;
     let muted = false;
+    let sharedNoise = null;
+    let activeVoices = 0;
+    const MAX_VOICES = 52;
+
+    // Per-color profile (6 jewel types): a base tone + a sparkle + a soft body
+    // body for weight. 8th-step frequency offsets keep the six tones distinct.
+    const PROFILE_BY_TYPE = [
+      { tone: 'triangle', freq: 520,    body: 0.50, sparkleFreq: 1560,    sparkleGain: 0.10, sparkleMs: 70, gain: 0.26 },
+      { tone: 'sine',     freq: 587.33, body: 0.48, sparkleFreq: 1760,    sparkleGain: 0.09, sparkleMs: 75, gain: 0.25 },
+      { tone: 'triangle', freq: 659.25, body: 0.46, sparkleFreq: 1977,    sparkleGain: 0.10, sparkleMs: 70, gain: 0.24 },
+      { tone: 'sine',     freq: 440,    body: 0.50, sparkleFreq: 1320,    sparkleGain: 0.11, sparkleMs: 80, gain: 0.28 },
+      { tone: 'triangle', freq: 493.88, body: 0.44, sparkleFreq: 1482,    sparkleGain: 0.10, sparkleMs: 75, gain: 0.25 },
+      { tone: 'sine',     freq: 523.25, body: 0.49, sparkleFreq: 1569.75, sparkleGain: 0.10, sparkleMs: 75, gain: 0.27 }
+    ];
 
     function ensure() {
       if (muted) return null;              // unified mute (FEAT-08) — silence everything
       const c = audioCtx.ensure();
       if (!c) return null;
-      const bus = audioBus.ensure();       // shared dry + wet chain (FEAT-18)
+      const bus = audioBus.ensure();       // shared dry + wet chain (FEAT-20)
       if (!bus) return null;
       return { c, bus };
+    }
+
+    function tryVoice() {
+      if (activeVoices >= MAX_VOICES) return false;
+      activeVoices++;
+      return true;
+    }
+    function releaseVoice() {
+      activeVoices = Math.max(0, activeVoices - 1);
+    }
+
+    function getNoise(c, duration) {
+      if (!sharedNoise || sharedNoise.duration < duration) {
+        const length = Math.max(1, Math.floor(c.sampleRate * duration));
+        sharedNoise = c.createBuffer(1, length, c.sampleRate);
+        const data = sharedNoise.getChannelData(0);
+        for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+      }
+      return sharedNoise;
     }
 
     function tone(opts) {
       const t = ensure();
       if (!t || !enabled) return;
+      if (!tryVoice()) return;
       const { c, bus } = t;
       const {
         freq = 440, type = 'sine', duration = 0.1, volume = 0.3,
-        attack = 0.005, slideTo = null, when = 0, decayTo = null
+        attack = 0.005, slideTo = null, when = 0, decayTo = null,
+        busKey = 'dry', bodyGain = 0.0
       } = opts;
+      const target = bus[busKey] || bus.dry;
       const t0 = c.currentTime + when;
       const end = decayTo !== null ? t0 + decayTo : t0 + duration;
       const osc = c.createOscillator();
@@ -253,27 +535,45 @@
       gain.gain.setValueAtTime(0, t0);
       gain.gain.linearRampToValueAtTime(volume, t0 + attack);
       gain.gain.exponentialRampToValueAtTime(0.001, end);
-      osc.connect(gain); gain.connect(bus.dry); gain.connect(bus.wet);
+      osc.connect(gain); gain.connect(target); gain.connect(bus.wet);
       osc.start(t0); osc.stop(end + 0.05);
+      if (bodyGain > 0 && bus.deep) {
+        const bOsc = c.createOscillator();
+        const bGain = c.createGain();
+        bOsc.type = 'sine';
+        bOsc.frequency.setValueAtTime(freq * 0.5, t0);
+        bGain.gain.setValueAtTime(0, t0);
+        bGain.gain.linearRampToValueAtTime(bodyGain, t0 + attack);
+        bGain.gain.exponentialRampToValueAtTime(0.001, end);
+        bOsc.connect(bGain); bGain.connect(bus.deep);
+        bOsc.start(t0); bOsc.stop(end + 0.05);
+      }
+      const ms = Math.max(0, (end - t0) * 1000 + 60);
+      setTimeout(releaseVoice, ms);
     }
 
     function noise(opts) {
       const t = ensure();
       if (!t || !enabled) return;
+      if (!tryVoice()) return;
       const { c, bus } = t;
-      const { duration = 0.2, volume = 0.3, when = 0 } = opts;
+      const {
+        duration = 0.2, volume = 0.3, when = 0, busKey = 'sparkle', decay = 1.6
+      } = opts;
+      const target = bus[busKey] || bus.dry;
       const t0 = c.currentTime + when;
       const size = Math.max(1, Math.floor(c.sampleRate * duration));
-      const buffer = c.createBuffer(1, size, c.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+      const buffer = getNoise(c, duration);
       const src = c.createBufferSource();
       src.buffer = buffer;
+      src.loop = true;
       const gain = c.createGain();
       gain.gain.setValueAtTime(volume, t0);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-      src.connect(gain); gain.connect(bus.dry); gain.connect(bus.wet);
+      src.connect(gain); gain.connect(target); gain.connect(bus.wet);
       src.start(t0); src.stop(t0 + duration + 0.05);
+      const ms = Math.max(0, duration * 1000 + 60);
+      setTimeout(releaseVoice, ms);
     }
 
     return {
@@ -285,202 +585,255 @@
       isEnabled() { return enabled; },
       setMuted(v) { muted = v; },   // FEAT-08: unified mute — silences every channel
       isMuted() { return muted; },
-      // Match pop — bright blip layered with a harmonic sparkle and a low
-      // sine body for weight, pitch rises slightly with chain depth.
-      match(chain) {
-        const base = 520;
-        const f = base * (1 + chain * 0.08);
-        tone({ freq: f, type: 'triangle', duration: 0.08, volume: 0.25 });
-        tone({ freq: f * 1.5, type: 'sine', duration: 0.06, volume: 0.10, when: 0.03 });
-        tone({ freq: f * 0.5, type: 'sine', duration: 0.14, volume: 0.12, attack: 0.01, decayTo: 0.16 });
+      // Match pop — layered transient + tone + sparkle + soft body, routed
+      // through the color profile. Gain scales with cell count; pitch rises
+      // slightly with chain depth. Callers pass the predominant matched color,
+      // the cell count and the chain index.
+      match(color, count, chain) {
+        const i = Math.max(0, Math.min(5, Number(color) || 0));
+        const p = PROFILE_BY_TYPE[i];
+        const n = Math.max(1, Math.min(12, Number(count) || 3));
+        const scale = 1 + chain * 0.06;
+        const loudness = Math.min(1.4, 0.7 + n * 0.06);
+        const f = p.freq * scale;
+        noise({ duration: 0.05, volume: 0.18 * loudness, busKey: 'sparkle' });
+        tone({ freq: f, type: p.tone, duration: 0.08, volume: p.gain * loudness, busKey: 'music', bodyGain: p.body * 0.14 * loudness });
+        tone({ freq: p.sparkleFreq * scale, type: 'sine', duration: 0.06, volume: p.sparkleGain * loudness, when: 0.03, busKey: 'sparkle' });
       },
-      // Movement — soft swish with a tiny sparkle played when the user swaps two
-      // gems (attemptSwap, both the tap path and the swipe path). Short and low
-      // so it never masks the match pop or the invalid thud.
+      // Movement — quiet soft swish with a tiny sparkle (attemptSwap, tap + swipe).
       move() {
-        noise({ duration: 0.07, volume: 0.12 });
-        tone({ freq: 300, type: 'triangle', slideTo: 430, duration: 0.09, volume: 0.16, attack: 0.005 });
-        tone({ freq: 880, type: 'triangle', duration: 0.05, volume: 0.07, when: 0.03 });
+        noise({ duration: 0.06, volume: 0.09, busKey: 'sparkle' });
+        tone({ freq: 320, type: 'triangle', slideTo: 470, duration: 0.08, volume: 0.12, attack: 0.005, busKey: 'music' });
       },
-      // Invalid swap — low thud with a dissonant blip on top.
+      // Invalid swap — low quiet thud with a dissonant blip on top.
       invalid() {
-        tone({ freq: 180, type: 'sine', slideTo: 90, duration: 0.12, volume: 0.3 });
-        tone({ freq: 200, type: 'square', duration: 0.06, volume: 0.09, when: 0.02 });
+        tone({ freq: 170, type: 'sine', slideTo: 85, duration: 0.11, volume: 0.22, busKey: 'deep', bodyGain: 0.20 });
+        tone({ freq: 205, type: 'square', duration: 0.05, volume: 0.07, when: 0.02, busKey: 'music' });
       },
-      // Special blast — noise burst + downward sawtooth sweep. Every special
-      // type gets its own gain (bomb loudest; cross/diagonal middle; line/
-      // rainbow softer); an unrecognized type falls back to the middle gain.
-      blast(type) {
-        const loudness = type === 'bomb' ? 1.0
-          : (type === 'line' ? 0.6
-            : (type === 'cross' || type === 'diagonal' ? 0.75
-              : (type === 'rainbow' ? 0.6
-                : 0.75)));   // unknown specials get the middle gain
-        noise({ duration: 0.18, volume: 0.30 * loudness });
-        tone({ freq: 320, type: 'sawtooth', slideTo: 80, duration: 0.2, volume: 0.22 * loudness });
-        tone({ freq: 1200, type: 'triangle', duration: 0.08, volume: 0.10 * loudness, when: 0.02 });
-        tone({ freq: 95, type: 'sine', slideTo: 38, duration: 0.24, volume: 0.34 * loudness, attack: 0.004, decayTo: 0.26 });
+      // Special blast — per-type directional sound on the shared bus.
+      // opts: { color, isColumn, direction }. Bomb loudest; rainbow sparkles;
+      // line sweeps (h/v); diagonal two-sweep; cross a row+column thud; unknown
+      // fall back to a soft sweep. Quiet body thump under every blast.
+      blast(special, opts) {
+        const o = opts || {};
+        const type = special || 'line';
+        const isColumn = o.isColumn === true;
+        const color = Math.max(0, Math.min(5, Number(o.color) || 0));
+        const p = PROFILE_BY_TYPE[color];
+        const nap = type === 'bomb' ? 1.05
+          : (type === 'rainbow' ? 0.55
+            : (type === 'cross' ? 0.8
+              : (type === 'diagonal' ? 0.75
+                : 0.6)));
+        noise({ duration: 0.16, volume: 0.30 * nap, busKey: 'sparkle' });
+        tone({ freq: 95, type: 'sine', slideTo: 40, duration: 0.22, volume: 0.32 * nap, attack: 0.004, decayTo: 0.25, busKey: 'deep' });
+        if (type === 'line') {
+          const from = isColumn ? 220 : 320;
+          const to = isColumn ? 90 : 80;
+          tone({ freq: from, type: 'sawtooth', slideTo: to, duration: 0.18, volume: 0.22 * nap, busKey: 'music' });
+        } else if (type === 'diagonal') {
+          tone({ freq: 300, type: 'sawtooth', slideTo: 75, duration: 0.18, volume: 0.20 * nap, busKey: 'music' });
+          tone({ freq: 420, type: 'triangle', slideTo: 95, duration: 0.16, volume: 0.14 * nap, when: 0.02, busKey: 'music' });
+        } else if (type === 'cross') {
+          tone({ freq: 340, type: 'sawtooth', slideTo: 80, duration: 0.20, volume: 0.22 * nap, busKey: 'music' });
+          tone({ freq: 440, type: 'triangle', slideTo: 95, duration: 0.18, volume: 0.16 * nap, when: 0.02, busKey: 'music' });
+        } else if (type === 'bomb') {
+          tone({ freq: 180, type: 'sawtooth', slideTo: 60, duration: 0.26, volume: 0.30, busKey: 'music' });
+          tone({ freq: 1200, type: 'triangle', duration: 0.09, volume: 0.12, when: 0.02, busKey: 'sparkle' });
+          tone({ freq: 95, type: 'sine', slideTo: 38, duration: 0.26, volume: 0.38, attack: 0.004, decayTo: 0.28, busKey: 'deep' });
+        } else if (type === 'rainbow') {
+          tone({ freq: 523.25, type: 'triangle', duration: 0.09, volume: 0.20, busKey: 'sparkle' });
+          tone({ freq: 659.25, type: 'triangle', duration: 0.09, volume: 0.20, when: 0.05, busKey: 'sparkle' });
+          tone({ freq: 783.99, type: 'triangle', duration: 0.12, volume: 0.22, when: 0.10, busKey: 'sparkle' });
+          tone({ freq: 1046.5, type: 'sine', duration: 0.14, volume: 0.14, when: 0.13, busKey: 'sparkle' });
+        } else {
+          tone({ freq: 320, type: 'sawtooth', slideTo: 80, duration: 0.20, volume: 0.20 * nap, busKey: 'music' });
+        }
       },
-      // Chain chime — bright 3-note arpeggio with a sparkle on top; layered on
-      // top of the match pop.
+      // Chain chime — bright 3-note arpeggio rising with chain depth; layered
+      // on top of the match pop.
       chain(n) {
         const offset = Math.min(n, 5) * 0.06;
-        tone({ freq: 620, type: 'triangle', duration: 0.08, volume: 0.2, when: offset });
-        tone({ freq: 620 * 1.26, type: 'triangle', duration: 0.08, volume: 0.2, when: offset + 0.07 });
-        tone({ freq: 620 * 1.5, type: 'triangle', duration: 0.12, volume: 0.2, when: offset + 0.14 });
-        tone({ freq: 620 * 1.8, type: 'sine', duration: 0.07, volume: 0.1, when: offset + 0.2 });
+        tone({ freq: 620, type: 'triangle', duration: 0.08, volume: 0.20, when: offset, busKey: 'sparkle' });
+        tone({ freq: 620 * 1.26, type: 'triangle', duration: 0.08, volume: 0.20, when: offset + 0.07, busKey: 'sparkle' });
+        tone({ freq: 620 * 1.5, type: 'triangle', duration: 0.13, volume: 0.20, when: offset + 0.14, busKey: 'sparkle' });
+        tone({ freq: 620 * 1.8, type: 'sine', duration: 0.07, volume: 0.10, when: offset + 0.20, busKey: 'sparkle' });
       },
-      // Game over — descending two-note phrase with a soft echo and a slow
-      // pad tail for a melancholic close.
+      // Game over — descending two-note phrase with a slow pad tail and a soft
+      // breath for a melancholic close.
       gameOver() {
-        tone({ freq: 440, type: 'sine', duration: 0.2, volume: 0.3, when: 0 });
-        tone({ freq: 330, type: 'sine', duration: 0.4, volume: 0.3, when: 0.2 });
-        tone({ freq: 440, type: 'sine', duration: 0.15, volume: 0.15, when: 0.45 });
-        tone({ freq: 220, type: 'sine', duration: 0.5, volume: 0.10, attack: 0.02, decayTo: 0.55 });
+        tone({ freq: 349.23, type: 'sine', duration: 0.22, volume: 0.26, when: 0, busKey: 'music', bodyGain: 0.12 });
+        tone({ freq: 261.63, type: 'sine', duration: 0.42, volume: 0.26, when: 0.22, busKey: 'music', bodyGain: 0.12 });
+        tone({ freq: 349.23, type: 'sine', duration: 0.16, volume: 0.12, when: 0.50, busKey: 'music' });
+        tone({ freq: 130.81, type: 'sine', duration: 0.6, volume: 0.10, attack: 0.03, decayTo: 0.62, busKey: 'deep' });
       },
-      // Stage complete — rising fanfare with a bass layer and a sparkle on top
-      // (FEAT-15), fired by the stage path on every stage reached.
+      // Stage complete — rising fanfare with a deep bass layer and a sparkle
+      // on top (FEAT-15), fired by the stage path on every stage reached.
       stageComplete() {
-        tone({ freq: 523.25, type: 'triangle', duration: 0.1, volume: 0.2, when: 0 });
-        tone({ freq: 659.25, type: 'triangle', duration: 0.1, volume: 0.2, when: 0.1 });
-        tone({ freq: 783.99, type: 'triangle', duration: 0.18, volume: 0.25, when: 0.2 });
-        tone({ freq: 1046.50, type: 'sine', duration: 0.12, volume: 0.12, when: 0.2 });
-        tone({ freq: 110.00, type: 'triangle', duration: 0.34, volume: 0.20, attack: 0.01, decayTo: 0.36 });
+        tone({ freq: 523.25, type: 'triangle', duration: 0.10, volume: 0.22, when: 0, busKey: 'music' });
+        tone({ freq: 659.25, type: 'triangle', duration: 0.10, volume: 0.22, when: 0.10, busKey: 'music' });
+        tone({ freq: 783.99, type: 'triangle', duration: 0.18, volume: 0.26, when: 0.20, busKey: 'music' });
+        tone({ freq: 1046.50, type: 'sine', duration: 0.13, volume: 0.13, when: 0.20, busKey: 'sparkle' });
+        tone({ freq: 220.00, type: 'sine', duration: 0.36, volume: 0.18, attack: 0.012, decayTo: 0.38, busKey: 'deep' });
       }
     };
   })();
 
-  // ---- Background music (FEAT-05/14/18): theme-driven procedural loop ----
-  // A four-voice generative step-sequencer on the shared audio bus: a square-wave
-  // melody, a triangle arpeggio bass (one note per step), a high-triangle sparkle
-  // voice on off-beats and a soft chord pad on the bar boundary — every note is an
-  // oscillator + gain envelope, no samples, no fetches. Themes pick tempo, rhythm,
-  // density, pad and feel from a data table (`THEMES`); the active theme is applied
-  // live via `setTheme()`. The loop advances via a pending setTimeout; every
-  // start/pause/resume/stop is guarded by `playing` so a stale timer can never
-  // fire after endGame or a theme swap. `enabled` persists across games (FEAT-10).
+  // ---- Background music (FEAT-05/14/18/20): theme-driven procedural loop ----
+  // A 128-step generative sequencer on the shared audio bus (8 bars x 16 steps):
+  // a square-wave melody, a triangle bass (one note per beat), a high-triangle
+  // sparkle voice on off-beats and a chord pad on the bar boundary. Every note is
+  // an oscillator + gain envelope — nothing is fetched or loaded. Themes pick
+  // tempo, rhythm, pad and feel from a data table; a theme-driven wet level and
+  // per-stage ambience scale the wet/dry balance. The loop advances via a pending
+  // setTimeout; every start/pause/resume/stop is guarded by `playing` so a stale
+  // timer can never fire after a stage end or a theme swap.
   const music = (() => {
     let enabled = true;
     let muted = false;
     let playing = false;
     let step = 0;
     let timeoutId = null;
-    let themeKey = 'bouncy';
+    let themeKey = 'calmJewel';
+    let volume = 1;
+    const BARS = 8;
+    const STEPS_PER_BAR = 16;
+    const TOTAL_STEPS = BARS * STEPS_PER_BAR;
 
     // Frequencies in Hz (equal temperament, A4 = 440). null = silence. All
-    // themes share the same C-major progression (C → Am → F → G) across 4 bars;
-    // themes differ in tempo, note density, pad softness and feel. Layout of
-    // every map: [bar0: steps 0-3] [bar1: steps 4-7] [bar2: steps 8-11] [bar3: steps 12-15].
+    // themes differ in tempo, note density, pad softness and feel. Each theme
+    // is an 8-bar composition: a base 16-step melody, a chord-aware bass and a
+    // sparse sparkle, shifted per bar by melodyShift. Pads are 8 chords (one per
+    // bar) — buildSteps() interpolates the 128-step arrays at play time.
+    const PROG = [
+      [130.81, 196.00, 261.63],  // bar0 C
+      [110.00, 164.81, 220.00],  // bar1 Am
+      [87.31, 130.81, 174.61],   // bar2 F
+      [98.00, 146.83, 196.00],   // bar3 G
+      [82.41, 123.47, 164.81],   // bar4 Em
+      [73.42, 110.00, 146.83],   // bar5 Dm
+      [130.81, 196.00, 261.63],  // bar6 C
+      [98.00, 146.83, 196.00]    // bar7 G
+    ];
     const THEMES = {
-      bouncy: {
-        label: 'Bouncy',
-        stepMs: 120,
-        melody: [
-          523.25, null, 587.33, null,
-          659.25, null, 587.33, null,
-          523.25, 880.00, 698.46, 880.00,
-          1046.50, 880.00, null, null
-        ],
-        bass: [
-          130.81, 196.00, 261.63, 196.00,
-          110.00, 164.81, 220.00, 164.81,
-          174.61, 261.63, 349.23, 261.63,
-          196.00, 293.66, 392.00, 293.66
-        ],
-        sparkle: [
-          null, 1318.51, null, 1567.98,
-          null, 1318.51, null, 1760.00,
-          null, 1318.51, null, 1567.98,
-          null, 1318.51, null, 1567.98
-        ],
-        pad: [
-          [261.63, 329.63, 392.00],    // C
-          [220.00, 261.63, 329.63],    // Am
-          [174.61, 220.00, 261.63],    // F
-          [196.00, 246.94, 293.66]     // G
-        ],
+      calmJewel: {
+        label: 'Calm Jewel',
+        stepMs: 118,
+        swing: 0.12,
+        wet: 0.34,
+        ambience: 0.35,
         padType: 'triangle',
         padGain: 0.045,
-        padAttack: 0.10,
-        padTail: 0.25
+        padAttack: 0.14,
+        padTail: 0.40,
+        prog: PROG,
+        baseMelody: [
+          523.25, null, 587.33, null, 659.25, null, 587.33, null,
+          523.25, null, 698.46, null, 880.00, null, null, null
+        ],
+        melodyShift: [0, -3, -5, -2, -4, -5, 0, -2],
+        baseSparkle: [
+          null, null, null, 1318.51, null, null, 1567.98, null,
+          null, null, 1318.51, null, 1760.00, null, null, null
+        ]
       },
-      dreamy: {
-        label: 'Dreamy',
-        stepMs: 170,
-        melody: [
-          440.00, null, 523.25, null,
-          587.33, null, 523.25, null,
-          659.25, null, 587.33, null,
-          523.25, null, 440.00, null
-        ],
-        bass: [
-          110.00, null, 164.81, null,
-          87.31, null, 130.81, null,
-          130.81, null, 196.00, null,
-          98.00, null, 146.83, null
-        ],
-        sparkle: [
-          null, 1318.51, null, null,
-          null, 1567.98, null, null,
-          null, 1318.51, null, 1760.00,
-          null, null, null, null
-        ],
-        pad: [
-          [261.63, 329.63, 392.00],    // C
-          [220.00, 261.63, 329.63],    // Am
-          [174.61, 220.00, 261.63],    // F
-          [196.00, 246.94, 293.66]     // G
-        ],
+      calmTechnoTrance: {
+        label: 'Calm Techno-Trance',
+        stepMs: 92,
+        swing: 0.0,
+        wet: 0.45,
+        ambience: 0.40,
         padType: 'sine',
-        padGain: 0.05,
-        padAttack: 0.18,
-        padTail: 0.45
+        padGain: 0.045,
+        padAttack: 0.20,
+        padTail: 0.55,
+        prog: PROG,
+        baseMelody: [
+          523.25, null, 659.25, null, 587.33, null, 659.25, null,
+          783.99, null, 659.25, null, 587.33, null, 523.25, null
+        ],
+        melodyShift: [0, -3, -5, -2, -4, -5, 0, -2],
+        baseSparkle: [
+          null, 1567.98, null, 2093.00, null, 1567.98, null, 1760.00,
+          null, 1567.98, null, 2093.00, null, 1567.98, null, 1760.00
+        ]
       },
-      energetic: {
-        label: 'Energetic',
-        stepMs: 95,
-        melody: [
-          523.25, 587.33, 659.25, 587.33,
-          698.46, 659.25, 587.33, 523.25,
-          659.25, 783.99, 659.25, 587.33,
-          698.46, 880.00, 1046.50, 880.00
+      energeticRock: {
+        label: 'Energetic Rock',
+        stepMs: 78,
+        swing: 0.10,
+        wet: 0.25,
+        ambience: 0.30,
+        padType: 'sawtooth',
+        padGain: 0.035,
+        padAttack: 0.05,
+        padTail: 0.22,
+        prog: PROG,
+        baseMelody: [
+          587.33, 659.25, 698.46, 659.25, 783.99, 698.46, 659.25, 587.33,
+          523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 1046.50, 880.00
         ],
-        bass: [
-          130.81, 196.00, 261.63, 392.00,
-          220.00, 329.63, 440.00, 329.63,
-          174.61, 261.63, 349.23, 523.25,
-          196.00, 293.66, 392.00, 587.33
-        ],
-        sparkle: [
-          null, null, 1318.51, null,
-          null, 1567.98, null, null,
-          null, null, 1318.51, null,
-          null, 1760.00, null, null
-        ],
-        pad: [
-          [261.63, 329.63, 392.00],    // C
-          [220.00, 261.63, 329.63],    // Am
-          [174.61, 220.00, 261.63],    // F
-          [196.00, 246.94, 293.66]     // G
-        ],
+        melodyShift: [0, -2, -3, 0, -4, -5, 0, 0],
+        baseSparkle: [
+          null, null, 1318.51, null, null, 1760.00, null, null,
+          null, 1318.51, null, null, 1567.98, null, null, null
+        ]
+      },
+      lovelyEasyPop: {
+        label: 'Lovely Easy-Listening Pop',
+        stepMs: 110,
+        swing: 0.18,
+        wet: 0.42,
+        ambience: 0.45,
         padType: 'triangle',
-        padGain: 0.042,
-        padAttack: 0.06,
-        padTail: 0.20
+        padGain: 0.045,
+        padAttack: 0.12,
+        padTail: 0.48,
+        prog: PROG,
+        baseMelody: [
+          523.25, null, 659.25, null, 587.33, null, 659.25, null,
+          783.99, null, 659.25, null, 587.33, null, 523.25, null
+        ],
+        melodyShift: [0, -3, -5, -2, -4, -5, 0, -2],
+        baseSparkle: [
+          null, 1318.51, null, 1760.00, null, 1318.51, null, null,
+          null, 1567.98, null, 1318.51, null, null, null, null
+        ]
       }
     };
+    const stepsCache = {};
+    function theme() { return THEMES[themeKey] || THEMES.calmJewel; }
+    function barMs() { return STEPS_PER_BAR * theme().stepMs; }
+    function validateTheme(key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(THEMES, key); }
+    function buildSteps(t) {
+      if (stepsCache[t.label]) return stepsCache[t.label];
+      const melody = [], sparkle = [], bass = [];
+      for (let bar = 0; bar < BARS; bar++) {
+        const semitone = Math.pow(2, (t.melodyShift[bar] || 0) / 12);
+        const root = t.prog[bar][0];
+        for (let s = 0; s < STEPS_PER_BAR; s++) {
+          const m = t.baseMelody[s];
+          melody.push(m == null ? null : m * semitone);
+          const sp = t.baseSparkle[s];
+          sparkle.push(sp == null ? null : sp * semitone);
+          if (s === 0) bass.push(root);
+          else if (s === 8) bass.push(root * 1.5);
+          else if (s === 12) bass.push(root * 2);
+          else bass.push(null);
+        }
+      }
+      const steps = { melody, bass, sparkle, pad: t.prog, stepMs: t.stepMs, swing: t.swing, wet: t.wet, ambience: t.ambience, padType: t.padType, padGain: t.padGain, padAttack: t.padAttack, padTail: t.padTail };
+      stepsCache[t.label] = steps;
+      return steps;
+    }
 
-    function theme() { return THEMES[themeKey] || THEMES.bouncy; }
-
-    function barMs() { return 4 * theme().stepMs; }
-
-    function playNote(freq, type, duration, volume) {
+    function playNote(freq, type, duration, volume, when, wetMix) {
       if (muted) return;   // unified mute (FEAT-08) — silence everything
       const c = audioCtx.ensure();
       if (!c || !enabled) return;
       const bus = audioBus.ensure();
       if (!bus) return;
-      const t0 = c.currentTime;
+      const t0 = c.currentTime + (when || 0);
       const osc = c.createOscillator();
       const gain = c.createGain();
       osc.type = type;
@@ -488,19 +841,26 @@
       gain.gain.setValueAtTime(0, t0);
       gain.gain.linearRampToValueAtTime(volume, t0 + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-      osc.connect(gain); gain.connect(bus.dry); gain.connect(bus.wet);
+      osc.connect(gain);
+      gain.connect(bus.dry);
+      if (wetMix > 0) {
+        const wetGain = c.createGain();
+        wetGain.gain.setValueAtTime(wetMix, t0);
+        gain.connect(wetGain);
+        wetGain.connect(bus.wet);
+      }
       osc.start(t0); osc.stop(t0 + duration + 0.05);
     }
 
     // Chord pad — 3-note triad on the bar boundary, soft attack, low gain.
     // Spans a bar plus a reverb tail so the chord breathes across the boundary.
-    function playPad(chord, gainVal, attack, duration) {
+    function playPad(chord, gainVal, attack, duration, when, wetMix) {
       if (muted) return;
       const c = audioCtx.ensure();
       if (!c || !enabled) return;
       const bus = audioBus.ensure();
       if (!bus) return;
-      const t0 = c.currentTime;
+      const t0 = c.currentTime + (when || 0);
       for (const f of chord) {
         const osc = c.createOscillator();
         const gain = c.createGain();
@@ -509,7 +869,14 @@
         gain.gain.setValueAtTime(0, t0);
         gain.gain.linearRampToValueAtTime(gainVal, t0 + attack);
         gain.gain.exponentialRampToValueAtTime(0.001, t0 + duration);
-        osc.connect(gain); gain.connect(bus.dry); gain.connect(bus.wet);
+        osc.connect(gain);
+        gain.connect(bus.dry);
+        if (wetMix > 0) {
+          const wetGain = c.createGain();
+          wetGain.gain.setValueAtTime(wetMix, t0);
+          gain.connect(wetGain);
+          wetGain.connect(bus.wet);
+        }
         osc.start(t0); osc.stop(t0 + duration + 0.05);
       }
     }
@@ -519,23 +886,27 @@
       if (muted) { playing = false; return; }   // unified mute — suspend the loop
       const c = audioCtx.ensure();
       if (!c || !enabled) { playing = false; return; }   // bail — context dead or muted
-      const th = theme();
-      const i = ((step % 16) + 16) % 16;
-      if (i % 4 === 0) {
-        const bar = Math.floor(i / 4);
-        playPad(th.pad[bar % th.pad.length], th.padGain, th.padAttack, (barMs() / 1000) + th.padTail);
+      const t = theme();
+      const steps = buildSteps(t);
+      const i = ((step % TOTAL_STEPS) + TOTAL_STEPS) % TOTAL_STEPS;
+      const bar = Math.floor(i / STEPS_PER_BAR);
+      const stepInBar = i % STEPS_PER_BAR;
+      const swingDelay = (stepInBar % 4 === 2) ? t.swing * t.stepMs : 0;
+      const wet = t.wet;
+      if (stepInBar === 0) {
+        playPad(steps.pad[bar], t.padGain * volume, t.padAttack, (barMs() / 1000) + t.padTail, swingDelay, wet);
       }
-      const b = th.bass[i];
-      if (b) playNote(b, 'triangle', 0.13, 0.11);
-      const m = th.melody[i];
-      if (m) playNote(m, 'square', 0.11, 0.06);
-      const s = th.sparkle[i];
-      if (s) playNote(s, 'triangle', 0.09, 0.042);
-      step = (i + 1) % 16;
+      const b = steps.bass[i];
+      if (b) playNote(b, 'triangle', 0.13, 0.11 * volume, swingDelay, wet);
+      const m = steps.melody[i];
+      if (m) playNote(m, 'square', 0.11, 0.06 * volume, swingDelay, wet);
+      const s = steps.sparkle[i];
+      if (s) playNote(s, 'triangle', 0.09, 0.042 * volume, swingDelay, wet);
+      step = (i + 1) % TOTAL_STEPS;
       timeoutId = setTimeout(() => {
         if (!playing) return;
         scheduleStep();
-      }, th.stepMs);
+      }, t.stepMs);
     }
 
     function suspendLoop() {
@@ -571,11 +942,13 @@
         scheduleStep();
       },
       stop() { suspendLoop(); },
-      // FEAT-18: switch the active theme. Swaps the data table live — the loop
-      // is suspended and re-armed from the bar boundary so no stale timer or
-      // seam can fire. No-op for an unknown key or the current theme.
+      // Validate a theme key (used by the picker) — true/false.
+      validateTheme(key) { return validateTheme(key); },
+      // FEAT-18: switch the active theme. Suspends the loop, swaps the table,
+      // re-arms from the bar boundary so no stale timer or seam can fire.
+      // No-op for an unknown key or the current theme.
       setTheme(key) {
-        if (!THEMES[key] || key === themeKey) return;
+        if (!validateTheme(key) || key === themeKey) return;
         themeKey = key;
         const wasPlaying = playing;
         suspendLoop();
@@ -586,7 +959,10 @@
         }
       },
       getTheme() { return themeKey; },
-      getThemes() { return Object.keys(THEMES).map((k) => ({ key: k, label: THEMES[k].label })); }
+      getThemes() { return Object.keys(THEMES).map((k) => ({ key: k, label: THEMES[k].label })); },
+      // Scale the overall music volume (0-1). Applied to every note.
+      setVolume(v) { volume = Math.max(0, Math.min(1, Number(v) || 1)); },
+      getVolume() { return volume; }
     };
   })();
 
@@ -602,8 +978,7 @@
   // ---- Engine-backed wrappers (single source of truth: engine.js) ----
   const swap = (r1, c1, r2, c2) => E.swap(grid, r1, c1, r2, c2);
   const findMatches = () => E.findMatches(grid, SIZE);
-  const hasPossibleMove = () => E.hasPossibleMove(grid, SIZE);
-  const collectSpecialClears = (matched) => E.collectSpecialClears(matched, grid, SIZE);
+  const collectSpecialClears = (matched) => E.collectSpecialClears(matched, grid, SIZE, blockedSet);
   const resolveSpecials = E.resolveSpecials;
   const inBounds = (r, c) => E.inBounds(r, c, SIZE);
 
@@ -612,9 +987,18 @@
   // the rare no-move case), no attempt cap, never recursion. The engine fills types
   // only — wrap in makeGem() to keep the DOM-side id.
   function buildBoard() {
-    const types = E.buildBoard(SIZE, GEM_TYPES, () => Math.random());
-    grid = types.map((row) => row.map((gemCell) => makeGem(gemCell.type)));
+    // Rocks (FEAT-19): deterministic cells from (runSeed, stageIndex), placed
+    // BEFORE board construction so the engine excludes them from placement.
+    blockedSet = E.placeRocks(SIZE, currentStage().rocks, rockSeed());
+    const types = E.buildBoard(SIZE, GEM_TYPES, () => Math.random(), blockedSet);
+    grid = types.map((row) => row.map((gemCell) => (gemCell ? makeGem(gemCell.type) : null)));
     renderBoard();
+  }
+
+  // Derive the deterministic rock seed for the current stage from the run seed
+  // and stage index. Same (runSeed, stageIndex) always yields the same rocks.
+  function rockSeed() {
+    return (runSeed ^ (stageIndex * 0x9E3779B1)) >>> 0;
   }
 
   // ---- Rendering ----
@@ -629,8 +1013,13 @@
         cell.className = 'cell';
         cell.dataset.r = r;
         cell.dataset.c = c;
-        const gem = grid[r][c];
-        if (gem) cell.appendChild(renderGem(gem, r, c));
+        if (blockedSet.has(`${r}-${c}`)) {
+          // Rock cells (FEAT-19) never contain gems — render the rock glyph.
+          cell.classList.add('rock');
+        } else {
+          const gem = grid[r][c];
+          if (gem) cell.appendChild(renderGem(gem, r, c));
+        }
         boardEl.appendChild(cell);
       }
     }
@@ -768,22 +1157,175 @@
   function startGame() {
     runId++;                   // cancel any in-flight cascade from a previous run
     sfx.unlock();              // FEAT-04: create/resume the AudioContext on the Start gesture
-    stageIndex = 0;               // per-run ladder — resets on every new game (FEAT-08)
+    clearRun();                // a fresh run never inherits a stale saved run
+    stageIndex = 0;
+    runSeed = (Date.now() ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0;
     score = 0;
+    state = 'playing';
+    hideMenu();                  // a fresh run must never inherit a stale menu
+    startStage();
+    overlay.classList.add('hidden');
+    music.start();                // FEAT-05: begin the chiptune loop on the Start gesture
+    updateButtons();
+  }
+
+  // ---- 10-stage ladder (FEAT-19) ----
+  // Enter the current stage fresh: reset per-stage runtime state, derive rocks,
+  // build the board, arm or stop the Time Attack clock, and persist the run.
+  function startStage() {
+    stageScore = 0;
+    stageMatches = 0;
     moves = maxMoves ?? Infinity;
-    timeLeft = START_TIME;
+    // Time Attack (FEAT-19): the clock resets fresh on every stage entry. When
+    // Time Attack is off the run never ends on timeout and the HUD shows ∞.
+    if (timeAttack) {
+      timeAttackRunning = true;
+      timeLeft = currentStage().timeAttack;
+      startTimer();
+    } else {
+      timeAttackRunning = false;
+      timeLeft = Infinity;
+      stopTimer();
+    }
     selected = null;
     busy = false;
-    state = 'playing';
     gemSeq = 0;
-    hideMenu();                  // a fresh run must never inherit a stale menu
     buildBoard();
     renderBoard();
     updateHud();
+    saveRun();
+  }
+
+  // Restore a saved run (FEAT-19 Continue): re-hydrate the per-stage state,
+  // the board (from the serialized cells — rocks are re-derived deterministically
+  // from (runSeed, stageIndex)), and the clock. Continue is the default idle
+  // CTA when a saved run exists; New game starts a fresh run instead.
+  function continueRun() {
+    const run = loadRun();
+    if (!run) { startGame(); return; }
+    runId++;
+    sfx.unlock();
+    stageIndex = run.stageIndex;
+    runSeed = run.runSeed;
+    score = run.runTotal ?? 0;
+    stageScore = run.stageScore ?? 0;
+    stageMatches = run.stageMatches ?? 0;
+    moves = run.moves ?? (maxMoves ?? Infinity);
+    timeLeft = run.timeLeft ?? Infinity;
+    timeAttackRunning = !!run.timeAttackRunning;
+    blockedSet = E.placeRocks(SIZE, currentStage().rocks, rockSeed());
+    // Rebuild the grid from the serialized cells (rocks are re-derived, so empty
+    // cells stay null; gems get fresh DOM-side ids via makeGem).
+    grid = run.board.map((row) => row.map((cell) => {
+      if (!cell) return null;
+      return makeGem(cell.type, cell.special, cell.dir);
+    }));
+    state = 'playing';
+    selected = null;
+    busy = false;
+    gemSeq = 0;
+    hideMenu();
+    if (timeAttackRunning) {
+      startTimer();
+    } else {
+      stopTimer();
+    }
+    renderBoard();
+    updateHud();
     overlay.classList.add('hidden');
-    music.start();                // FEAT-05: begin the chiptune loop on the Start gesture
-    startTimer();
+    music.start();
     updateButtons();
+  }
+
+  // Retry the failed stage fresh (same stage index, fresh clock, fresh board) —
+  // the primary CTA on the fail overlay. Score persists across the retry (the
+  // run total is the player's record); only the stage runtime resets.
+  function retryStage() {
+    runId++;                   // cancel any in-flight cascade from this stage
+    sfx.unlock();
+    state = 'playing';
+    lastResult = 'idle';
+    selected = null;
+    busy = false;
+    hideMenu();
+    startStage();
+    overlay.classList.add('hidden');
+    music.start();
+    updateButtons();
+  }
+
+  // A stage cleared — advance to the next stage, or win on the final stage.
+  function advanceStage() {
+    if (stageIndex + 1 >= STAGES.length) {
+      winStage();
+      return;
+    }
+    stageIndex++;
+    runId++;                    // cancel any in-flight cascade for this stage
+    startStage();
+    updateButtons();
+  }
+
+  // A stage failed — moves ran out, Time Attack elapsed, or no swap remains.
+  // The run keeps its save (so Continue can retry the failed stage) but is no
+  // longer in progress.
+  function failStage(title) {
+    if (state === 'over') return;
+    hideMenu();
+    // Keep the saved run FIRST — Continue must restore the failed stage.
+    // saveRun() only persists in-progress stages, so it must run before the
+    // state machine flips to 'over' (otherwise it clears the run).
+    saveRun();
+    state = 'over';
+    lastResult = 'failed';
+    runId++;
+    clearInterval(timerId);
+    busy = true;
+    deselect();
+    sfx.gameOver();
+    music.stop();
+    if (score > highScore) highScore = score;
+    saveHighScore();
+    ovTitle.textContent = title;
+    ovText.textContent = 'Stage not cleared — retry, restore a run, or start a fresh one. 🐾';
+    ovFinal.textContent = score;
+    ovFinal.classList.remove('hidden');
+    creditsBlock.classList.add('hidden');
+    overlaySecondary.classList.remove('hidden');
+    continueBtn.classList.toggle('hidden', !savedRun);
+    newGameBtn.classList.remove('hidden');
+    startBtn.textContent = '↻ Retry';
+    updateButtons();
+    overlay.classList.remove('hidden');
+  }
+
+  // The final stage cleared — win celebration with credits and a fresh music track.
+  function winStage() {
+    if (state === 'over') return;
+    hideMenu();
+    state = 'over';
+    lastResult = 'won';
+    runId++;
+    clearInterval(timerId);
+    busy = true;
+    deselect();
+    if (score > highScore) highScore = score;
+    saveHighScore();
+    clearRun();                  // win clears the saved run
+    sfx.stageComplete();
+    music.stop();
+    music.start();               // FEAT-05/19: fresh music track on the win celebration
+    ovTitle.textContent = '🎉 You won!';
+    ovText.textContent = 'All 10 stages cleared — nice run.';
+    ovFinal.textContent = score;
+    ovFinal.classList.remove('hidden');
+    creditsBlock.classList.remove('hidden');
+    overlaySecondary.classList.add('hidden');
+    continueBtn.classList.add('hidden');
+    newGameBtn.classList.add('hidden');
+    startBtn.textContent = '✨ New game';
+    updateButtons();
+    overlay.classList.remove('hidden');
   }
 
   // ---- Modal menu (Options / Help) ----
@@ -808,7 +1350,7 @@
     if (kind === 'options') {
       optionsPanel.classList.remove('hidden');
       helpPanel.classList.add('hidden');
-      syncTimerToggle();          // reflect the live timer state in the checkbox
+      syncTimeAttackToggle();     // reflect the live time-attack state in the checkbox
     } else {
       helpPanel.classList.remove('hidden');
       optionsPanel.classList.add('hidden');
@@ -857,11 +1399,13 @@
   function pauseGame(opts = {}) {
     if (state !== 'playing') return;
     state = 'paused';
+    lastResult = 'paused';
     runId++;                   // every pending callback from this run becomes a no-op
     clearInterval(timerId);
     busy = false;
     deselect();
     music.pause();            // FEAT-05: suspend the loop (the pending note may finish)
+    saveRun();                // FEAT-19: persist the in-progress stage (Continue)
     if (opts.overlay !== false) {
       overlay.classList.remove('hidden');
       ovTitle.textContent = 'Paused ⏸';
@@ -871,9 +1415,12 @@
     updateButtons();
   }
 
-  // Resume the run: keep the exact board, score, moves and timeLeft — just
-  // restart the clock and re-arm the terminal condition (the pending cascade
-  // was cancelled on pause, so a finished run must still end).
+  // Resume the run: keep the exact board, score, moves, timeLeft and per-stage
+  // state — just restart the clock and re-arm the terminal conditions that can
+  // genuinely end a paused stage (time-out, gate, moves). Pausing mid-stage
+  // never fails the stage by itself: resumed into an in-progress stage the
+  // run continues normally. The pending cascade was cancelled on pause, so a
+  // finished stage must still end.
   function resumeGame() {
     if (state !== 'paused') return;
     state = 'playing';
@@ -883,80 +1430,76 @@
     music.resume();             // FEAT-05: re-arm the loop from the current step
     updateButtons();
     if (findMatches().matched.size === 0) {
-      if (maxMoves !== null && moves <= 0) {
+      // Time-out, gate, or moves — the same terminal checks the settle path uses.
+      if (timeAttackRunning && timeLeft <= 0) {
         setTimeout(() => {
-          if (state === 'playing') endGame('🚫 Out of moves!');
+          if (state === 'playing') failStage('⌛ Time\'s up!');
         }, 300);
-      } else if (!hasPossibleMove()) {
+      } else if (stageGateMet()) {
         setTimeout(() => {
-          if (state === 'playing') shuffleBoard();
+          if (state === 'playing') advanceStage();
+        }, 300);
+      } else if (maxMoves !== null && moves <= 0) {
+        setTimeout(() => {
+          if (state === 'playing') failStage('🚫 Out of moves!');
         }, 300);
       }
     }
   }
 
-  // Keep every button label honest for the current state (BUG-005). The
-  // footer start-pause button toggles Start / Pause / Resume / Play Again.
+  // Keep every button label honest for the current state (BUG-005). The footer
+  // start-pause button toggles Start / Pause / Resume / Play Again. The overlay
+  // start-btn is set explicitly by the flows (Start / Continue / Retry / New game).
   function updateButtons() {
     if (state === 'playing') {
-      startBtn.textContent = '▶ Start';
       startPauseBtn.textContent = '⏸ Pause';
     } else if (state === 'paused') {
-      startBtn.textContent = '▶ Resume 🐾';
       startPauseBtn.textContent = '▶ Resume 🐾';
     } else if (state === 'over') {
-      startBtn.textContent = '↻ Play Again 🐾';
       startPauseBtn.textContent = '↻ Play Again 🐾';
     } else {
-      startBtn.textContent = '▶ Start';
       startPauseBtn.textContent = '▶ Start';
     }
   }
 
+  // Time Attack clock (FEAT-19): arms only when the current stage runs the
+  // clock. Time-out ALWAYS fails the level (wins over gate/moves) — checked here
+  // at the tick and again at settle. When Time Attack is off, this is a no-op.
   function startTimer() {
     clearInterval(timerId);
-    if (!timerEnabled) return;     // clock off — never arm the interval (FEAT-06)
+    if (!timeAttackRunning) return;     // clock off — never arm the interval
     timerId = setInterval(() => {
       if (state !== 'playing') return;
       timeLeft--;
       timerEl.textContent = timeLeft;
-      if (timeLeft <= 0) endGame('⌛ Time\'s up!');
+      if (timeLeft <= 0) failStage('⌛ Time\'s up!');
     }, 1000);
+  }
+  function stopTimer() {
+    clearInterval(timerId);
   }
 
   function updateHud() {
     scoreEl.textContent = score;
     movesEl.textContent = moves === Infinity ? '∞' : moves;
-    timerEl.textContent = timerEnabled ? timeLeft : '∞';
+    timerEl.textContent = timeAttackRunning ? timeLeft : '∞';
     highScoreEl.textContent = highScore;
-    stageEl.textContent = stageIndex === 0 ? `Stage 1 / ${STAGE_LADDER.length}` : `Stage ${Math.min(stageIndex + 1, STAGE_LADDER.length)} / ${STAGE_LADDER.length}`;
-  }
-
-  function endGame(title) {
-    if (state === 'over') return;   // idempotent: a second call cannot overwrite the title
-    hideMenu();                    // the run is over — never inherit a stale menu
-    state = 'over';
-    runId++;                        // cancel every pending callback of this run
-    clearInterval(timerId);
-    busy = true;
-    deselect();
-    saveHighScore();                // FEAT-08: persist the lifetime high score
-    sfx.gameOver();                // FEAT-04: descending phrase on run end
-    music.stop();                 // FEAT-05: cancel the loop entirely on run end
-    ovTitle.textContent = title;
-    ovText.textContent = 'Great game! Ready for another round? 🐾';
-    ovFinal.textContent = score;
-    ovFinal.classList.remove('hidden');
-    updateButtons();
-    overlay.classList.remove('hidden');
+    stageEl.textContent = `Stage ${stageIndex + 1} / ${STAGES.length}`;
+    if (hintEl) hintEl.textContent = stageGoalLabel();
   }
 
   // ---- Input ----
+  // Rock cells (FEAT-19) never contain gems and can never be selected, tapped
+  // or swapped — guard every entry point so a rock is inert.
+  function isRock(r, c) {
+    return blockedSet.has(`${r}-${c}`);
+  }
   boardEl.addEventListener('click', (e) => {
     const cell = e.target.closest('.cell');
     if (!cell || busy || state !== 'playing') return;
     const r = +cell.dataset.r;
     const c = +cell.dataset.c;
+    if (isRock(r, c)) return;
     onCellTap(r, c);
   });
 
@@ -966,7 +1509,10 @@
     if (busy || state !== 'playing') return;
     const cell = e.target.closest('.cell');
     if (!cell) return;
-    dragStart = { r: +cell.dataset.r, c: +cell.dataset.c, x: e.clientX, y: e.clientY };
+    const r = +cell.dataset.r;
+    const c = +cell.dataset.c;
+    if (isRock(r, c)) return;
+    dragStart = { r, c, x: e.clientX, y: e.clientY };
   });
   boardEl.addEventListener('pointerup', (e) => {
     if (!dragStart || busy || state !== 'playing') return;
@@ -980,10 +1526,11 @@
     dragStart = null;
     const nr = sr + dr;
     const nc = sc + dc;
-    if (inBounds(nr, nc)) attemptSwap(sr, sc, nr, nc);
+    if (inBounds(nr, nc) && !isRock(nr, nc)) attemptSwap(sr, sc, nr, nc);
   });
 
   function onCellTap(r, c) {
+    if (isRock(r, c)) return;
     if (!selected) {
       select(r, c);
       return;
@@ -1001,6 +1548,7 @@
   }
 
   function select(r, c) {
+    if (isRock(r, c)) return;
     selected = { r, c };
     const cell = cellAt(r, c);
     const gem = cell.firstChild;
@@ -1017,6 +1565,7 @@
 
   // ---- Swap & resolve ----
   function attemptSwap(r1, c1, r2, c2) {
+    if (isRock(r1, c1) || isRock(r2, c2)) return;
     deselect();
     busy = true;
 
@@ -1051,20 +1600,49 @@
     if (state !== 'playing') return;   // paused / over — never mutate the board
     const { matched, specials } = findMatches();
     if (matched.size === 0) {
-      // no more matches
+      // no more matches — the cascade settles; the gate is checked HERE.
       busy = false;
       const myRun = runId;
+      // Time-out ALWAYS fails the level (wins over gate / moves).
+      if (timeAttackRunning && timeLeft <= 0) {
+        setTimeout(() => {
+          if (myRun !== runId) return;   // paused / over — no-op
+          failStage('⌛ Time\'s up!');
+        }, 300);
+        return;
+      }
+      // Gate met — celebrate for ~1.2s (clicks frozen, hint line announces the
+      // clear), then auto-advance. A pause during the beat bumps runId and
+      // cancels the advance; resumeGame re-checks the gate on resume.
+      if (stageGateMet()) {
+        busy = true;   // no swaps on a stage that is about to advance
+        if (hintEl) hintEl.textContent = 'Stage cleared! 🐾';
+        setTimeout(() => {
+          if (myRun !== runId) return;   // paused / over — no-op
+          advanceStage();
+        }, 1200);
+        return;
+      }
+      // Moves exhausted — fail the level.
       if (maxMoves !== null && moves <= 0) {
         setTimeout(() => {
-          if (myRun !== runId) return;   // paused / over — never end the game
-          endGame('🚫 Out of moves!');
+          if (myRun !== runId) return;   // paused / over — no-op
+          failStage('🚫 Out of moves!');
         }, 300);
-      } else if (!hasPossibleMove()) {
-        setTimeout(() => {
-          if (myRun !== runId) return;   // paused / over — never shuffle
-          shuffleBoard();
-        }, 300);
+        return;
       }
+      // Board settled and the run cannot continue — no swap remains. This is
+      // the only settle-time fail besides time-out and moves: the player has
+      // nothing left to play, so the stage must end.
+      if (!E.hasPossibleMove(grid, SIZE, blockedSet)) {
+        setTimeout(() => {
+          if (myRun !== runId) return;   // paused / over — no-op
+          failStage('✕ Stage not cleared');
+        }, 300);
+        return;
+      }
+      // Stage continues — persist the settled run (Continue).
+      saveRun();
       return;
     }
 
@@ -1082,7 +1660,8 @@
       const gem = grid[r]?.[c];
       if (gem?.special) {
         blast = true;
-        sfx.blast(gem.special);
+        // color tone + orientation (vertical line) drive the blast sound
+        sfx.blast(gem.special, { color: gem.type, isColumn: gem.dir === 'v' });
       }
     }
 
@@ -1128,16 +1707,27 @@
     const gained = E.scoreFor(clearAll.size, chain, MATCH_BASE, CHAIN_BONUS);
     score += gained;
     if (score > highScore) highScore = score;   // FEAT-08: live high-score update
+    stageScore += gained;                       // per-stage score for the gate
+    stageMatches += Math.floor(clearAll.size / 3);   // per-stage match count (1 match = 3 cells)
     updateHud();
     showPopup(`+${gained}${chain > 0 ? `  x${chain + 1}` : ''}`);
 
     // FEAT-04: match pop on every cascade; chain chime layered on chained cascades.
-    sfx.match(chain);
+    // The sound is colored by the predominant matched cell; gain scales with the
+    // matched count; pitch rises with chain depth.
+    const colorCounts = new Map();
+    for (const key of matched) {
+      const [r, c] = key.split('-').map(Number);
+      const gem = grid[r]?.[c];
+      if (!gem) continue;
+      colorCounts.set(gem.type, (colorCounts.get(gem.type) || 0) + 1);
+    }
+    let matchColor = 0, matchBest = 0;
+    for (const [type, n] of colorCounts) {
+      if (n > matchBest) { matchBest = n; matchColor = type; }
+    }
+    sfx.match(matchColor, matched.size, chain);
     if (chain >= 1) sfx.chain(chain);
-
-    // FEAT-08: stage ladder — awards bonuses and ends the run on the final stage.
-    // Returns true when the run ended; the caller bails out of the cascade.
-    if (checkStages()) return;
 
     // FEAT-01: glow flash on every matched cell (removed by the re-render below).
     for (const k of matched) {
@@ -1189,75 +1779,12 @@
     }, 240);
   }
 
-  // ---- Score-to-beat stages (FEAT-08) ----
-  // Walks the ladder from stageIndex up while the score clears the threshold.
-  // Each reached stage awards its bonus on top of the matched score; the final
-  // stage ends the run synchronously with "🎉 You won!" — endGame is idempotent,
-  // so the win wins over any pending moves-exhaustion / timeout endGame.
-  // Returns true when the run ended (caller must bail out of the cascade).
-  function checkStages() {
-    while (stageIndex < STAGE_LADDER.length && score >= STAGE_LADDER[stageIndex].threshold) {
-      const stage = STAGE_LADDER[stageIndex];
-      stageIndex++;
-      score += stage.bonus;
-      updateHud();
-      showPopup(`✨ Stage ${stageIndex} complete! +${stage.bonus}`);
-      sfx.stageComplete();   // FEAT-15: small rising fanfare on every stage reached
-      if (stageIndex === STAGE_LADDER.length) {
-        endGame('🎉 You won!');
-        return true;
-      }
-    }
-    return false;
-  }
-
   // ---- Gravity ----
   // Engine-backed compaction + refill, then re-render (fall animation on new gems).
   function applyGravity() {
-    E.applyGravity(grid, SIZE, randomGem);
+    E.applyGravity(grid, SIZE, randomGem, blockedSet);
     // Re-render whole board with fall animation on new gems
     renderBoard();
-  }
-
-  // ---- Possible move detection ----
-  // (Engine-backed via the hasPossibleMove wrapper declared near the top.)
-
-  function shuffleBoard() {
-    if (state !== 'playing') return;   // never shuffle once the run is over
-    // Collect the current gems (not just their types) so specials and their
-    // orientation survive — BUG-004.
-    const gems = [];
-    for (let r = 0; r < SIZE; r++) {
-      for (let c = 0; c < SIZE; c++) {
-        if (grid[r][c]) gems.push(grid[r][c]);
-      }
-    }
-    // A board with holes can't be written back as-is; fall back to a fresh board.
-    if (gems.length !== SIZE * SIZE) { buildBoard(); renderBoard(); showPopup('✨ Shuffled!'); busy = false; return; }
-
-    // Try a few times to land on a board with no immediate match and at least one
-    // legal move. Cap the attempts so we can never infinite-loop / stack-overflow.
-    const MAX_ATTEMPTS = 30;
-    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-      // Fisher–Yates shuffle of a copy, then lay it back onto the same cells.
-      const pool = gems.slice();
-      for (let i = pool.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
-      }
-      let idx = 0;
-      for (let r = 0; r < SIZE; r++) {
-        for (let c = 0; c < SIZE; c++) grid[r][c] = pool[idx++];
-      }
-      if (findMatches().matched.size === 0 && hasPossibleMove()) break;
-    }
-
-    // If we couldn't find a clean shuffle, fall back to a guaranteed-fresh board.
-    if (findMatches().matched.size > 0 || !hasPossibleMove()) buildBoard();
-
-    renderBoard();
-    showPopup('✨ Shuffled!');
-    busy = false;
   }
 
   // ---- UI effects ----
@@ -1277,10 +1804,32 @@
   }
 
   // ---- Wiring ----
-  // Overlay CTA (big button): idle/over -> start, paused -> resume (unchanged).
+  // Overlay CTA (big button): dispatch by what put the overlay on screen.
+  // idle -> continue a saved run (default when one exists) else a fresh run;
+  // paused -> resume; failed -> retry this stage fresh; won -> fresh run.
   startBtn.addEventListener('click', () => {
-    if (state === 'paused') resumeGame();
+    if (state === 'paused') { resumeGame(); return; }
+    if (lastResult === 'failed') { retryStage(); return; }
+    if (lastResult === 'won') { startGame(); return; }
+    // idle (or any other over state without a failed/won flag):
+    // continue a saved run if one exists, else start fresh.
+    if (loadRun()) continueRun();
     else startGame();
+  });
+
+  // Continue (secondary row) — restore a saved run (failed or paused).
+  continueBtn.addEventListener('click', () => {
+    continueRun();
+  });
+
+  // New game (secondary row / win) — fresh run from stage 1.
+  newGameBtn.addEventListener('click', () => {
+    startGame();
+  });
+
+  // Persist the in-progress stage on pagehide/unload — the run survives a tab close.
+  window.addEventListener('pagehide', () => {
+    if (state === 'playing' || state === 'paused') saveRun();
   });
 
   // Footer Start/Pause toggles the run: idle/over -> start, playing -> pause,
@@ -1295,16 +1844,14 @@
   optionsBtn.addEventListener('click', () => openMenu('options'));
   helpBtn.addEventListener('click', () => openMenu('help'));
 
-  // Timer toggle (FEAT-06): flips the live clock — off freezes the interval and
-  // shows ∞ (timeLeft preserved); on resumes from the frozen value. Persists
-  // across games (FEAT-10) — never reset by startGame.
-  timerToggle.addEventListener('change', () => {
-    timerEnabled = timerToggle.checked;
-    if (timerEnabled) {
-      startTimer();                       // resume from the frozen timeLeft
-    } else {
-      clearInterval(timerId);
-    }
+  // Time Attack toggle (FEAT-19): flips the real-time countdown. Default off.
+  // Toggling mid-stage does NOT restart the clock — it applies from the next
+  // stage entry (startStage re-reads `timeAttack`). Persists across games.
+  timeAttackToggle.addEventListener('change', () => {
+    timeAttack = timeAttackToggle.checked;
+    saveTimeAttack();
+    // Do NOT touch the live clock here — the current stage keeps its budget.
+    // The new value takes effect on the next stage entry (startStage).
     updateHud();
   });
 
@@ -1413,8 +1960,8 @@
 
   // Opening the Options menu reflects the current state — every option toggle
   // persists across runs (FEAT-10); only the stage ladder resets per run.
-  function syncTimerToggle() {
-    timerToggle.checked = timerEnabled;
+  function syncTimeAttackToggle() {
+    timeAttackToggle.checked = timeAttack;
     soundToggle.checked = sfx.isEnabled();
     musicToggle.checked = music.isEnabled();
     muteAllToggle.checked = muteAll;
@@ -1433,16 +1980,22 @@
     if (e.key === 'Escape' && menuOpen) closeMenu();
   });
 
-  // Initial board preview behind the start overlay
+  // Initial board preview behind the start overlay. The idle overlay CTA is
+  // Continue when a saved run exists (a failed/paused stage), otherwise Start.
   gemSeq = 0;
   buildBoard();
   renderBoard();
   renderHelpDemos();
-  updateHud();
   moves = maxMoves ?? Infinity;
-  timeLeft = START_TIME;
+  timeAttackRunning = false;
+  timeLeft = Infinity;
   updateHud();
   updateButtons();
+  const idleRun = loadRun();
+  startBtn.textContent = idleRun ? '▶ Continue' : '▶ Start';
+  overlaySecondary.classList.toggle('hidden', !idleRun);
+  continueBtn.classList.toggle('hidden', !idleRun);
+  newGameBtn.classList.toggle('hidden', !idleRun);
 
   // Music theme (FEAT-18): rebuild the select from the theme table and apply the
   // persisted choice (or the default) — the select is live-synced on every menu open.

@@ -4,7 +4,7 @@
  *
  * Drives the actual game over the DevTools Protocol (Node >= 22, zero deps):
  *   - boot + board render (no console exceptions, no failed loads, 64 filled cells)
- *   - Start → HUD values (moves 20, timer 60, score 0)
+ *   - Start → HUD values (moves 20, timer ∞ — Time Attack off by default, score 0)
  *   - real input: select a gem, tap an adjacent gem, verify the board survives
  *   - deterministic FEAT-03 special: the real engine picks an adjacent swap whose
  *     result spawns a cross / diagonal / rainbow; real mouse input performs it;
@@ -263,9 +263,9 @@ async function main() {
   check('several gem types on the board', board.types >= 3, `types=${board.types}`);
 
   const hud = await evaluate(`({ score: document.getElementById('score')?.textContent, moves: document.getElementById('moves')?.textContent, timer: document.getElementById('timer')?.textContent })`);
-  check('HUD initial values', hud.moves === '20' && hud.score === '0', `moves=${hud.moves} score=${hud.score} timer=${hud.timer}`);
+  check('HUD initial values', hud.moves === '20' && hud.score === '0' && hud.timer === '∞', `moves=${hud.moves} score=${hud.score} timer=${hud.timer}`);
   const freshStage = await evaluate(`document.getElementById('stage')?.textContent`);
-  check('FEAT-13: fresh game shows Stage 1 / 4', freshStage === 'Stage 1 / 4', `stage=${freshStage}`);
+  check('FEAT-19: fresh game shows Stage 1 / 10', freshStage === 'Stage 1 / 10', `stage=${freshStage}`);
   const musicOn = await evaluate(`document.getElementById('music-toggle')?.checked`);
   check('FEAT-14: music toggle is enabled on a fresh game (music loop armed)', musicOn === true, `checked=${musicOn}`);
   const shotBoot = await capture('boot');
@@ -368,7 +368,15 @@ async function main() {
     console.log(`  no special-spawning swap on this board — reloading for a fresh board (attempt ${boardAttempts}/3)`);
     await cdp.send('Page.navigate', { url: URL });
     await sleep(2500);   // fresh page booted (events list holds stale load events — waitFor can't be used here)
-    const freshStart = await evaluate(`(() => { const el = document.getElementById('start-btn'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const freshStart = await evaluate(`(() => {
+      // New game starts a fresh run; the Start/Continue CTA would restore a saved
+      // run — the reload loop's intent is a fresh board.
+      const ng = document.getElementById('new-game-btn');
+      const el = (ng && !ng.classList.contains('hidden')) ? ng : document.getElementById('start-btn');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    })()`);
     if (freshStart) {
       await clickAt(freshStart.x, freshStart.y);
       await sleep(900);
@@ -438,18 +446,18 @@ async function main() {
 
 
   // ---- Menus ----
-  // ---- Stages (FEAT-13): reaching stage 1 advances the cell ----
+  // ---- Stages (FEAT-19): reaching stage 1 advances the cell ----
   // A bounded real-play loop: each iteration the real engine picks the highest-yield
   // valid adjacent swap (matched.size), real mouse input performs it, and the HUD
   // stage cell is re-read. PASS once the cell shows a stage >= 2. Board-dependent,
   // so the cap (15) and the run-end bail keep it honest.
-  console.log('\n=== stages (FEAT-13) ===');
+  console.log('\n=== stages (FEAT-19) ===');
   let stageAdvanced = false;
   let lastStage = freshStage;
   for (let i = 0; i < 15; i++) {
     const stageNow = await evaluate(`document.getElementById('stage')?.textContent`);
     lastStage = stageNow;
-    if (stageNow && /Stage [2-4]/.test(stageNow)) { stageAdvanced = true; break; }
+    if (stageNow && /Stage (?:[2-9]|10) \//.test(stageNow)) { stageAdvanced = true; break; }
     const over = await evaluate(`document.getElementById('overlay')?.classList.contains('hidden') === false`);
     if (over) { console.log(`  run ended before reaching stage 1 (stage=${stageNow})`); break; }
     const pick = await evaluate(`(() => {
@@ -489,7 +497,7 @@ async function main() {
     await clickAt(b.x, b.y);
     await waitForBoardStable();
   }
-  check('FEAT-13: reaching stage 1 advances the cell to Stage 2 / 4', stageAdvanced, `stage=${lastStage}`);
+  check('FEAT-19: reaching stage 1 advances the cell to Stage 2 / 10', stageAdvanced, `stage=${lastStage}`);
 
   // ---- Invalid swap (FEAT-15): a no-match swap fires the invalid path and the board stays put ----
   // A bounded, honest check: the engine on a copy of the grid picks an adjacent swap that
@@ -533,7 +541,7 @@ async function main() {
     await waitForBoardStable();   // let the swap-back settle (180ms guard)
     const movesAfter = await evaluate(`document.getElementById('moves')?.textContent`);
     const gemsAfter = await evaluate(`document.querySelectorAll('.cell .gem').length`);
-    check('FEAT-15: invalid swap fires invalid path, board unchanged', movesBefore === movesAfter && gemsAfter === 64, `moves=${movesBefore}->${movesAfter} gems=${gemsAfter}`);
+    check('FEAT-15: invalid swap fires invalid path, board unchanged', movesBefore === movesAfter && gemsAfter >= 54, `moves=${movesBefore}->${movesAfter} gems=${gemsAfter}`);
   } else {
     check('FEAT-15: invalid swap fires invalid path, board unchanged', false, 'no no-match adjacent swap candidate found on the current board');
   }
@@ -592,19 +600,23 @@ async function main() {
   const boxCenter = (id) => evaluate(`(() => { const el = document.getElementById('${id}'); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
   const persistOpts = await boxCenter('options-btn');
   if (persistOpts) {
-    // Open Options, flip the timer off, close — the HUD must show ∞.
+    // Open Options, flip the Time Attack toggle on, close. Per FEAT-19 the toggle
+    // persists the preference but does NOT arm the clock mid-stage — the HUD still
+    // shows ∞ and the clock only starts on the next stage entry.
     await clickAt(persistOpts.x, persistOpts.y);
     await sleep(400);
-    const timerBox = await boxCenter('timer-toggle');
+    const timerBox = await boxCenter('time-attack-toggle');
     if (timerBox) {
-      await clickAt(timerBox.x, timerBox.y);   // was checked → unchecked
-      const hudOff = await evaluate('document.getElementById(\'timer\')?.textContent');
-      check('FEAT-10: turning the timer off shows ∞ in the HUD', hudOff === '∞', `hud=${hudOff}`);
-      const timerUnchecked = await evaluate('document.getElementById(\'timer-toggle\')?.checked');
-      check('FEAT-10: timer checkbox reflects the off state', timerUnchecked === false, `checked=${timerUnchecked}`);
+      await clickAt(timerBox.x, timerBox.y);   // was unchecked (off) → checked (on)
+      const hudOn = await evaluate('document.getElementById(\'timer\')?.textContent');
+      check('FEAT-19: time-attack toggle on mid-stage does NOT arm the clock', hudOn === '∞', `hud=${hudOn}`);
+      const timerChecked = await evaluate('document.getElementById(\'time-attack-toggle\')?.checked');
+      check('FEAT-19: time-attack checkbox reflects the on state', timerChecked === true, `checked=${timerChecked}`);
+      const persistedOn = await evaluate('localStorage.getItem(\'jewelcats.timeAttack\')');
+      check('FEAT-19: time-attack preference persists to localStorage', persistedOn === 'true', `stored=${persistedOn}`);
     }
-    const closeOpts = await boxCenter('options-close-btn');
-    if (closeOpts) { await clickAt(closeOpts.x, closeOpts.y); await sleep(350); }
+    const closeOpts0 = await boxCenter('options-close-btn');
+    if (closeOpts0) { await clickAt(closeOpts0.x, closeOpts0.y); await sleep(350); }
     // Reopen, flip sound off, music off and mute-all on — all three must flip.
     await clickAt(persistOpts.x, persistOpts.y);
     await sleep(400);
@@ -616,20 +628,22 @@ async function main() {
     if (muteBox) await clickAt(muteBox.x, muteBox.y);     // was unchecked → checked
     const flipped = await evaluate('({ sound: document.getElementById(\'sound-toggle\')?.checked, music: document.getElementById(\'music-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
     check('FEAT-10: sound + music + mute-all toggles flip', flipped && flipped.sound === false && flipped.music === false && flipped.mute === true, flipped ? `sound=${flipped.sound} music=${flipped.music} mute=${flipped.mute}` : 'no state');
-    // Restore the defaults: timer on, sound on, music on. Flipping sound on
+    // Restore the defaults: Time Attack off, sound on, music on. Flipping sound on
     // unchecks mute-all automatically — audio intent wins (FEAT-11).
-    const timerBox2 = await boxCenter('timer-toggle');
-    if (timerBox2) await clickAt(timerBox2.x, timerBox2.y);   // was unchecked → checked
+    const timerBox2 = await boxCenter('time-attack-toggle');
+    if (timerBox2) await clickAt(timerBox2.x, timerBox2.y);   // was checked → unchecked (back to default off)
     const soundBox2 = await boxCenter('sound-toggle');
     if (soundBox2) await clickAt(soundBox2.x, soundBox2.y);   // was unchecked → checked (auto-unmutes)
     const musicBox2 = await boxCenter('music-toggle');
     if (musicBox2) await clickAt(musicBox2.x, musicBox2.y);   // was unchecked → checked
-    const restored = await evaluate('({ timer: document.getElementById(\'timer-toggle\')?.checked, sound: document.getElementById(\'sound-toggle\')?.checked, music: document.getElementById(\'music-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
-    check('FEAT-10: defaults restored after the checks', restored && restored.timer === true && restored.sound === true && restored.music === true && restored.mute === false, restored ? `timer=${restored.timer} sound=${restored.sound} music=${restored.music} mute=${restored.mute}` : 'no state');
+    const restored = await evaluate('({ timer: document.getElementById(\'time-attack-toggle\')?.checked, sound: document.getElementById(\'sound-toggle\')?.checked, music: document.getElementById(\'music-toggle\')?.checked, mute: document.getElementById(\'mute-all-toggle\')?.checked })');
+    check('FEAT-10: defaults restored after the checks', restored && restored.timer === false && restored.sound === true && restored.music === true && restored.mute === false, restored ? `timer=${restored.timer} sound=${restored.sound} music=${restored.music} mute=${restored.mute}` : 'no state');
+    const persistedOff = await evaluate('localStorage.getItem(\'jewelcats.timeAttack\')');
+    check('FEAT-19: time-attack preference persists off to localStorage', persistedOff === 'false', `stored=${persistedOff}`);
     const closeOpts2 = await boxCenter('options-close-btn');
     if (closeOpts2) { await clickAt(closeOpts2.x, closeOpts2.y); await sleep(350); }
     const hudLive = await evaluate('document.getElementById(\'timer\')?.textContent');
-    check('FEAT-10: HUD clock is live after restore', hudLive !== '∞' && /\d/.test(hudLive || ''), `hud=${hudLive}`);
+    check('FEAT-19: HUD shows ∞ after Time Attack is restored to the default (off)', hudLive === '∞', `hud=${hudLive}`);
   }
   // ---- Mute-all sync (FEAT-11) ----
   console.log('\n=== mute-all sync (FEAT-11) ===');
@@ -782,7 +796,7 @@ async function main() {
   const shotFinal = await capture('final');
   console.log(`  screenshot: ${shotFinal}`);
 
-  // ---- Music theme picker (FEAT-18): three themes, live switch + persistence ----
+  // ---- Music theme picker (FEAT-18): four themes, live switch + persistence ----
   console.log('\n=== music theme picker (FEAT-18) ===');
   try {
     await cdp.send('Page.navigate', { url: URL });
@@ -792,32 +806,34 @@ async function main() {
       await clickAt(optsT.x, optsT.y);
       await sleep(400);
       const themeState = await evaluate('(() => { const sel = document.getElementById("music-theme-select"); if (!sel) return null; return { options: Array.from(sel.options).map(o => o.value), value: sel.value }; })()');
-      check('FEAT-18: select lists all three themes', !!themeState && themeState.options.length === 3 && ['bouncy', 'dreamy', 'energetic'].every((k) => themeState.options.includes(k)), themeState ? `options=${themeState.options.join(',')}` : 'no select');
-      check('FEAT-18: default theme is Bouncy', !!themeState && themeState.value === 'bouncy', themeState ? `value=${themeState.value}` : 'no select');
-      // Switch to Dreamy — the change handler writes localStorage and applies live.
-      await evaluate('(() => { const sel = document.getElementById("music-theme-select"); if (!sel) return null; sel.value = "dreamy"; sel.dispatchEvent(new Event("change", { bubbles: true })); return sel.value; })()');
-      await sleep(400);
-      const afterDreamy = await evaluate('(() => { const sel = document.getElementById("music-theme-select"); let stored = null; try { stored = localStorage.getItem("jewelcats.musicTheme"); } catch (e) {} return { value: sel?.value, stored }; })()');
-      check('FEAT-18: switching to Dreamy applies live and persists', !!afterDreamy && afterDreamy.value === 'dreamy' && afterDreamy.stored === 'dreamy', afterDreamy ? `value=${afterDreamy.value} stored=${afterDreamy.stored}` : 'no state');
-      // Switch back to Bouncy — persistence follows the choice.
-      await evaluate('(() => { const sel = document.getElementById("music-theme-select"); if (!sel) return null; sel.value = "bouncy"; sel.dispatchEvent(new Event("change", { bubbles: true })); return sel.value; })()');
+      const expected = ['calmJewel', 'calmTechnoTrance', 'energeticRock', 'lovelyEasyPop'];
+      check('FEAT-18: select lists all four themes', !!themeState && expected.every((k) => themeState.options.includes(k)), themeState ? `options=${themeState.options.join(',')}` : 'no select');
+      check('FEAT-18: default theme is Calm Jewel', !!themeState && themeState.value === 'calmJewel', themeState ? `value=${themeState.value}` : 'no select');
+      for (const key of ['calmTechnoTrance', 'energeticRock', 'lovelyEasyPop']) {
+        await evaluate(`(() => { const sel = document.getElementById("music-theme-select"); if (!sel) return null; sel.value = "${key}"; sel.dispatchEvent(new Event("change", { bubbles: true })); return sel.value; })()`);
+        await sleep(350);
+        const after = await evaluate('(() => { const sel = document.getElementById("music-theme-select"); let stored = null; try { stored = localStorage.getItem("jewelcats.musicTheme"); } catch (e) {} return { value: sel?.value, stored }; })()');
+        check(`FEAT-18: switching to ${key} applies live and persists`, !!after && after.value === key && after.stored === key, after ? `value=${after.value} stored=${after.stored}` : 'no state');
+      }
+      // Switch back to Calm Jewel — persistence follows the choice.
+      await evaluate('(() => { const sel = document.getElementById("music-theme-select"); if (!sel) return null; sel.value = "calmJewel"; sel.dispatchEvent(new Event("change", { bubbles: true })); return sel.value; })()');
       await sleep(300);
-      const afterBouncy = await evaluate('(() => { const sel = document.getElementById("music-theme-select"); let stored = null; try { stored = localStorage.getItem("jewelcats.musicTheme"); } catch (e) {} return { value: sel?.value, stored }; })()');
-      check('FEAT-18: switching back to Bouncy persists', !!afterBouncy && afterBouncy.value === 'bouncy' && afterBouncy.stored === 'bouncy', afterBouncy ? `value=${afterBouncy.value} stored=${afterBouncy.stored}` : 'no state');
+      const afterCalm = await evaluate('(() => { const sel = document.getElementById("music-theme-select"); let stored = null; try { stored = localStorage.getItem("jewelcats.musicTheme"); } catch (e) {} return { value: sel?.value, stored }; })()');
+      check('FEAT-18: switching back to calmJewel persists', !!afterCalm && afterCalm.value === 'calmJewel' && afterCalm.stored === 'calmJewel', afterCalm ? `value=${afterCalm.value} stored=${afterCalm.stored}` : 'no state');
       const closeT = await boxCenter('options-close-btn');
       if (closeT) { await clickAt(closeT.x, closeT.y); await sleep(350); }
     } else {
-      check('FEAT-18: select lists all three themes', false, '#options-btn not found');
-      check('FEAT-18: default theme is Bouncy', false, '#options-btn not found');
-      check('FEAT-18: switching to Dreamy applies live and persists', false, '#options-btn not found');
-      check('FEAT-18: switching back to Bouncy persists', false, '#options-btn not found');
+      check('FEAT-18: select lists all four themes', false, '#options-btn not found');
+      check('FEAT-18: default theme is Calm Jewel', false, '#options-btn not found');
+      check('FEAT-18: switching themes applies live and persists', false, '#options-btn not found');
+      check('FEAT-18: switching back to calmJewel persists', false, '#options-btn not found');
     }
   } catch (e) {
     check('FEAT-18: music theme picker checks ran', false, `error: ${e.message || e}`);
-    check('FEAT-18: select lists all three themes', false, 'error');
-    check('FEAT-18: default theme is Bouncy', false, 'error');
-    check('FEAT-18: switching to Dreamy applies live and persists', false, 'error');
-    check('FEAT-18: switching back to Bouncy persists', false, 'error');
+    check('FEAT-18: select lists all four themes', false, 'error');
+    check('FEAT-18: default theme is Calm Jewel', false, 'error');
+    check('FEAT-18: switching themes applies live and persists', false, 'error');
+    check('FEAT-18: switching back to calmJewel persists', false, 'error');
   }
 
   // ---- Final health checks ----
