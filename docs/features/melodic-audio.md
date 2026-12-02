@@ -27,8 +27,10 @@ Upgrade the audio layer while keeping the zero-dependency/zero-asset procedural 
    0.31s @ 0.045); deep-room send (0.07); one final output via compressor (-16dB / knee 18 /
    ratio 2.2 / attack 0.012 / release 0.32).
 2. **4 themed music loops** (Calm Jewel / Calm Techno-Trance / Energetic Rock / Lovely Easy-Listening
-   Pop) on an 8-bar C-major-ish progression (C→Am→F→G→Em→Dm→C→G), 128 steps (16/bar), per-theme
-   stepMs/swing/wet/pad, per-bar melodyShift interpolation, arpeggiated bass (root→fifth→octave)
+   Pop) on an 8-bar C-major progression (C→Am→F→G→Em→Dm→C→G), 128 steps (16/bar), per-theme
+   stepMs/swing/wet/pad, proper triad chords (root/third/fifth) so pads carry real major/minor
+   identity, octave-safe per-bar shift (bars 4-6 drop one octave — pitch classes stay in C major,
+   so the melody never clashes with its chord), arpeggiated bass (root→fifth→octave)
    on steps 0/8/12, chord pad on the bar boundary.
 3. **Richer SFX** — per-jewel-type profiles (6 types: freq / tone / body / sparkle); match pop =
    noise + tone + sparkle + low body; blast = per-type loudness + per-shape sounds (line sweep
@@ -57,12 +59,14 @@ Upgrade the audio layer while keeping the zero-dependency/zero-asset procedural 
   bomb + deep thump, rainbow rising sparkle arpeggio; quiet body thump under all. `chain(n)`: 3-note
   arpeggio + sparkle, offset by chain depth. `gameOver()`: descending phrase + slow pad tail + breath
   (busKey music, bodyGain). `stageComplete()`: rising fanfare + deep layer + sparkle.
-- **`music` module** — 8 bars × 16 steps = 128 steps. `PROG[8]` (C/Am/F/G/Em/Dm/C/G). `THEMES` with
+- **`music` module** — 8 bars × 16 steps = 128 steps. `PROG[8]` — proper triads (root/third/fifth):
+  C (C3 E3 G3), Am (A2 C3 E3), F (F2 A2 C3), G (G2 B2 D3), Em (E2 G2 B2), Dm (D2 F2 A2), C, G. `THEMES` with
   4 wired themes (calmJewel 118ms swing 0.12 wet 0.34; calmTechnoTrance 92ms swing 0 wet 0.45;
   energeticRock 78ms swing 0.10 wet 0.25; lovelyEasyPop 110ms swing 0.18 wet 0.42), each with
   baseMelody/melodyShift/baseSparkle/padType/padGain/padAttack/padTail/prog/stepMs/swing/wet.
   `buildSteps(t)` interpolates the 128-step melody/sparkle/bass arrays at play time (baseMelody ×
-  2^(shift/12), bass root at steps 0/8/12 → root, 1.5×, 2×). `playNote()` (wetMix-aware, optional
+  2^(shift/12) with shift ∈ {0, -12} — octave-safe, pitch classes stay in C major; bass root at
+  steps 0/8/12 → root, 1.5×, 2×). `playNote()` (wetMix-aware, optional
   when), `playPad()` (bar-boundary triad spanning bar+tail), `scheduleStep()` (swing on
   stepInBar % 4 === 2, pad on stepInBar===0, theme-driven wet, volume scaling), `suspendLoop()`.
   Public: `setEnabled/isEnabled/setMuted/isMuted/start/pause/resume/stop/validateTheme/setTheme/
