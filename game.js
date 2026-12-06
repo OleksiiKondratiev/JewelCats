@@ -701,13 +701,16 @@
     const TOTAL_STEPS = BARS * STEPS_PER_BAR;
 
     // Frequencies in Hz (equal temperament, A4 = 440). null = silence. Each
-    // theme is an 8-bar composition: a base 16-step melody, a chord-aware bass
-    // and a sparse sparkle, shifted per bar. Pads are 8 chords (one per bar) —
-    // buildSteps() interpolates the 128-step arrays at play time.
-    // Every chord is a proper triad (root/third/fifth) so the pad and bass
-    // carry real major/minor identity; melodies stay in C major (diatonic to
-    // the whole progression) and bars 4-6 use an octave shift that keeps pitch
-    // classes intact, so the line never clashes with its chord.
+    // theme is an 8-bar, 128-step composition: a composed melody line (one
+    // frequency per step across 8 bars x 16 steps), a chord-aware bass and a
+    // sparse sparkle. Pads are 8 chords (one per bar) — buildSteps() assembles
+    // the 128-step arrays at play time.
+    // Every melody is diatonic to C major and written as a real tune: phrase A
+    // (bars 0-3) builds up, phrase B (bars 4-7) answers and cadences back to
+    // the tonic. Motion is mostly stepwise with deliberate small leaps, and
+    // each theme has its own density, register and rhythm — no two themes
+    // share a line. Every chord is a proper triad (root/third/fifth) so the
+    // pad and bass carry real major/minor identity.
     const PROG = [
       [130.81, 164.81, 196.00],  // bar0 C   (C3 E3 G3)
       [110.00, 130.81, 164.81],  // bar1 Am  (A2 C3 E3)
@@ -730,11 +733,18 @@
         padAttack: 0.14,
         padTail: 0.40,
         prog: PROG,
-        baseMelody: [
-          523.25, null, 587.33, null, 659.25, null, 587.33, null,
-          523.25, null, 698.46, null, 880.00, null, null, null
+        // Phrase A (bars 0-3): C5-E5-G5 arch, each bar rising a step higher.
+        // Phrase B (bars 4-7): descending answer, cadences on G5 -> loops to C5.
+        melody: [
+          523.25, null, null, null, 659.25, null, null, null, 783.99, null, null, null, 659.25, null, null, null,
+          440.00, null, null, null, 523.25, null, null, null, 659.25, null, null, null, 523.25, null, null, null,
+          349.23, null, null, null, 440.00, null, null, null, 523.25, null, null, null, 440.00, null, null, null,
+          392.00, null, null, null, 493.88, null, null, null, 587.33, null, null, null, 783.99, null, null, null,
+          659.25, null, null, null, 587.33, null, null, null, 493.88, null, null, null, 587.33, null, null, null,
+          523.25, null, null, null, 440.00, null, null, null, 587.33, null, null, null, 523.25, null, null, null,
+          659.25, null, null, null, 783.99, null, null, null, 659.25, null, null, null, 523.25, null, null, null,
+          493.88, null, null, null, 587.33, null, null, null, 783.99, null, null, null, null, null, null, null
         ],
-        melodyShift: [0, 0, 0, 0, -12, -12, -12, 0],
         baseSparkle: [
           null, null, null, 1318.51, null, null, 1567.98, null,
           null, null, 1318.51, null, 1760.00, null, null, null
@@ -751,11 +761,18 @@
         padAttack: 0.20,
         padTail: 0.55,
         prog: PROG,
-        baseMelody: [
-          523.25, null, 659.25, null, 587.33, null, 659.25, null,
-          783.99, null, 659.25, null, 587.33, null, 523.25, null
+        // Hypnotic flowing 8ths: smooth contour arcs, narrow register, gentle
+        // repetition. Phrase B drifts down and cadences on B4 -> loops to E5.
+        melody: [
+          659.25, null, 783.99, null, 698.46, null, 659.25, null, 587.33, null, 523.25, null, 587.33, null, 659.25, null,
+          659.25, null, 587.33, null, 523.25, null, 440.00, null, 523.25, null, 587.33, null, 659.25, null, null, null,
+          523.25, null, 587.33, null, 698.46, null, 523.25, null, 440.00, null, 523.25, null, 698.46, null, null, null,
+          587.33, null, 659.25, null, 783.99, null, 587.33, null, 493.88, null, 587.33, null, 783.99, null, null, null,
+          659.25, null, 783.99, null, 659.25, null, 587.33, null, 493.88, null, 587.33, null, 659.25, null, null, null,
+          587.33, null, 523.25, null, 440.00, null, 523.25, null, 587.33, null, 698.46, null, 587.33, null, null, null,
+          523.25, null, 587.33, null, 659.25, null, 783.99, null, 659.25, null, 587.33, null, 523.25, null, null, null,
+          587.33, null, 493.88, null, 587.33, null, 783.99, null, 659.25, null, 587.33, null, 493.88, null, null, null
         ],
-        melodyShift: [0, 0, 0, 0, -12, -12, -12, 0],
         baseSparkle: [
           null, 1567.98, null, 2093.00, null, 1567.98, null, 1760.00,
           null, 1567.98, null, 2093.00, null, 1567.98, null, 1760.00
@@ -772,11 +789,18 @@
         padAttack: 0.05,
         padTail: 0.22,
         prog: PROG,
-        baseMelody: [
-          587.33, 659.25, 698.46, 659.25, 783.99, 698.46, 659.25, 587.33,
-          523.25, 587.33, 659.25, 698.46, 783.99, 880.00, 1046.50, 880.00
+        // Driving 8th-feel line: syncopated pushes, wide leaps, peak D6 in bar 3.
+        // Phrase B descends and cadences G-B-G-D-B-D-G -> loops back up to E5.
+        melody: [
+          659.25, 783.99, null, 880.00, null, 783.99, null, 659.25, 587.33, null, 523.25, null, 659.25, null, null, null,
+          880.00, null, 783.99, null, 659.25, 587.33, null, 523.25, null, 440.00, 523.25, null, 659.25, null, null, null,
+          698.46, null, 880.00, null, 698.46, null, 523.25, null, 587.33, null, 698.46, null, 523.25, null, null, null,
+          783.99, null, 987.77, null, 1174.66, null, 987.77, null, 783.99, null, 587.33, null, 783.99, null, null, null,
+          659.25, null, 783.99, null, 987.77, null, 783.99, null, 659.25, null, 587.33, null, 659.25, null, null, null,
+          587.33, null, 698.46, null, 880.00, null, 698.46, null, 587.33, null, 523.25, null, 587.33, null, null, null,
+          659.25, null, 783.99, null, 659.25, null, 523.25, null, 587.33, null, 659.25, null, 523.25, null, null, null,
+          783.99, null, 987.77, null, 783.99, null, 587.33, null, 493.88, null, 587.33, null, 783.99, null, null, null
         ],
-        melodyShift: [0, 0, 0, 0, -12, -12, -12, 0],
         baseSparkle: [
           null, null, 1318.51, null, null, 1760.00, null, null,
           null, 1318.51, null, null, 1567.98, null, null, null
@@ -793,11 +817,18 @@
         padAttack: 0.12,
         padTail: 0.48,
         prog: PROG,
-        baseMelody: [
-          523.25, null, 659.25, null, 587.33, null, 659.25, null,
-          783.99, null, 659.25, null, 587.33, null, 523.25, null
+        // Warm bouncy quarters with a swing feel: stepwise motion, small leaps,
+        // an A5 peak in bar 5. Phrase B answers and cadences D5 -> G5 pickup.
+        melody: [
+          null, null, 783.99, null, 523.25, null, 659.25, null, 783.99, null, 880.00, null, 783.99, null, null, null,
+          523.25, null, 659.25, null, 440.00, null, 523.25, null, 659.25, null, 587.33, null, 523.25, null, null, null,
+          440.00, null, 523.25, null, 698.46, null, 523.25, null, 440.00, null, 523.25, null, 587.33, null, null, null,
+          493.88, null, 587.33, null, 783.99, null, 587.33, null, 493.88, null, 587.33, null, 783.99, null, null, null,
+          783.99, null, 659.25, null, 783.99, null, 493.88, null, 783.99, null, 659.25, null, 783.99, null, null, null,
+          698.46, null, 587.33, null, 698.46, null, 880.00, null, 698.46, null, 587.33, null, 698.46, null, null, null,
+          783.99, null, 659.25, null, 783.99, null, 880.00, null, 783.99, null, 659.25, null, 587.33, null, null, null,
+          493.88, null, 587.33, null, 493.88, null, 587.33, null, 783.99, null, 493.88, null, 587.33, null, null, null
         ],
-        melodyShift: [0, 0, 0, 0, -12, -12, -12, 0],
         baseSparkle: [
           null, 1318.51, null, 1760.00, null, 1318.51, null, null,
           null, 1567.98, null, 1318.51, null, null, null, null
@@ -810,22 +841,19 @@
     function validateTheme(key) { return typeof key === 'string' && Object.prototype.hasOwnProperty.call(THEMES, key); }
     function buildSteps(t) {
       if (stepsCache[t.label]) return stepsCache[t.label];
-      const melody = [], sparkle = [], bass = [];
+      const sparkle = [], bass = [];
       for (let bar = 0; bar < BARS; bar++) {
-        const semitone = Math.pow(2, (t.melodyShift[bar] || 0) / 12);
         const root = t.prog[bar][0];
         for (let s = 0; s < STEPS_PER_BAR; s++) {
-          const m = t.baseMelody[s];
-          melody.push(m == null ? null : m * semitone);
           const sp = t.baseSparkle[s];
-          sparkle.push(sp == null ? null : sp * semitone);
+          sparkle.push(sp == null ? null : sp);
           if (s === 0) bass.push(root);
           else if (s === 8) bass.push(root * 1.5);
           else if (s === 12) bass.push(root * 2);
           else bass.push(null);
         }
       }
-      const steps = { melody, bass, sparkle, pad: t.prog, stepMs: t.stepMs, swing: t.swing, wet: t.wet, ambience: t.ambience, padType: t.padType, padGain: t.padGain, padAttack: t.padAttack, padTail: t.padTail };
+      const steps = { melody: t.melody, bass, sparkle, pad: t.prog, stepMs: t.stepMs, swing: t.swing, wet: t.wet, ambience: t.ambience, padType: t.padType, padGain: t.padGain, padAttack: t.padAttack, padTail: t.padTail };
       stepsCache[t.label] = steps;
       return steps;
     }
@@ -900,9 +928,9 @@
         playPad(steps.pad[bar], t.padGain * volume, t.padAttack, (barMs() / 1000) + t.padTail, swingDelay, wet);
       }
       const b = steps.bass[i];
-      if (b) playNote(b, 'triangle', 0.13, 0.11 * volume, swingDelay, wet);
+      if (b) playNote(b, 'triangle', 0.13, 0.09 * volume, swingDelay, wet);
       const m = steps.melody[i];
-      if (m) playNote(m, 'square', 0.11, 0.06 * volume, swingDelay, wet);
+      if (m) playNote(m, 'square', 0.11, 0.08 * volume, swingDelay, wet);
       const s = steps.sparkle[i];
       if (s) playNote(s, 'triangle', 0.09, 0.042 * volume, swingDelay, wet);
       step = (i + 1) % TOTAL_STEPS;

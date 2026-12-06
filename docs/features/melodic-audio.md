@@ -29,9 +29,11 @@ Upgrade the audio layer while keeping the zero-dependency/zero-asset procedural 
 2. **4 themed music loops** (Calm Jewel / Calm Techno-Trance / Energetic Rock / Lovely Easy-Listening
    Pop) on an 8-bar C-major progression (C→Am→F→G→Em→Dm→C→G), 128 steps (16/bar), per-theme
    stepMs/swing/wet/pad, proper triad chords (root/third/fifth) so pads carry real major/minor
-   identity, octave-safe per-bar shift (bars 4-6 drop one octave — pitch classes stay in C major,
-   so the melody never clashes with its chord), arpeggiated bass (root→fifth→octave)
-   on steps 0/8/12, chord pad on the bar boundary.
+   identity. Each theme carries its own **composed 128-step melody** — a real tune, not an
+   arpeggio: phrase A (bars 0-3) builds up, phrase B (bars 4-7) answers and cadences back to the
+   tonic; motion is mostly stepwise with deliberate small leaps; every theme has its own density,
+   register and rhythm. Arpeggiated bass (root→fifth→octave) on steps 0/8/12, chord pad on the
+   bar boundary, sparse sparkle on top.
 3. **Richer SFX** — per-jewel-type profiles (6 types: freq / tone / body / sparkle); match pop =
    noise + tone + sparkle + low body; blast = per-type loudness + per-shape sounds (line sweep
    h/v, diagonal two-sweep, cross row+column, bomb + deep thump, rainbow rising sparkle arpeggio);
@@ -63,10 +65,17 @@ Upgrade the audio layer while keeping the zero-dependency/zero-asset procedural 
   C (C3 E3 G3), Am (A2 C3 E3), F (F2 A2 C3), G (G2 B2 D3), Em (E2 G2 B2), Dm (D2 F2 A2), C, G. `THEMES` with
   4 wired themes (calmJewel 118ms swing 0.12 wet 0.34; calmTechnoTrance 92ms swing 0 wet 0.45;
   energeticRock 78ms swing 0.10 wet 0.25; lovelyEasyPop 110ms swing 0.18 wet 0.42), each with
-  baseMelody/melodyShift/baseSparkle/padType/padGain/padAttack/padTail/prog/stepMs/swing/wet.
-  `buildSteps(t)` interpolates the 128-step melody/sparkle/bass arrays at play time (baseMelody ×
-  2^(shift/12) with shift ∈ {0, -12} — octave-safe, pitch classes stay in C major; bass root at
-  steps 0/8/12 → root, 1.5×, 2×). `playNote()` (wetMix-aware, optional
+  baseSparkle/padType/padGain/padAttack/padTail/prog/stepMs/swing/wet plus a **composed 128-entry
+  `melody` array** (one frequency per step across the whole 8-bar loop — no per-bar shifting).
+  Melody writing: diatonic to C major (never clashes with the progression), phrase A (bars 0-3)
+  builds up, phrase B (bars 4-7) answers and cadences back toward the tonic; stepwise motion with
+  deliberate small leaps; per-theme identity — Calm Jewel sparse quarter-note flow (C5-G5),
+  Trance hypnotic flowing 8ths (narrow register), Rock driving syncopated 8ths with a D6 peak,
+  Easy-Pop warm bouncy quarters with a swing feel. `buildSteps(t)` copies the composed melody
+  directly and assembles the bass array (root at steps 0/8/12 → root, 1.5×, 2×) and the sparkle
+  array. Volume hierarchy keeps the melody the clearest music voice (melody 0.08, bass 0.09,
+  pad 0.045, sparkle 0.042 — all × master volume) while staying under the sfx layer.
+  `playNote()` (wetMix-aware, optional
   when), `playPad()` (bar-boundary triad spanning bar+tail), `scheduleStep()` (swing on
   stepInBar % 4 === 2, pad on stepInBar===0, theme-driven wet, volume scaling), `suspendLoop()`.
   Public: `setEnabled/isEnabled/setMuted/isMuted/start/pause/resume/stop/validateTheme/setTheme/
