@@ -51,6 +51,7 @@
   'use strict';
 
   const key = (r, c) => `${r}-${c}`;
+  const EMPTY_SET = new Set();
 
   // The single len → special rule (BUG-010): a run of length >= 6 awards a
   // rainbow, length === 5 awards a bomb, length === 4 awards a line, anything
@@ -202,6 +203,46 @@
     }
   }
 
+  // ---- Rock placement ----
+  // Deterministic scatter seeded from `seed` — the caller derives the seed from
+  // (runSeed, stageIndex) so the same run always re-creates the same rocks.
+  // Never places in the bottom-left trap corner (rows size-2..size-1 × cols 0..2):
+  // the planted fallback-board move lives there, so rocks must stay clear of it.
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function placeRocks(size, count, seed) {
+    if (!Number.isInteger(size) || size < 2) {
+      throw new Error(`placeRocks: size must be an integer >= 2 (got ${size})`);
+    }
+    const blocked = new Set();
+    if (!Number.isInteger(count) || count <= 0) return blocked;
+    const rng = mulberry32(seed);
+    const candidates = [];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        // Trap corner (rows size-2..size-1 × cols 0..2) — the planted move lives here.
+        if (r >= size - 2 && c <= 2) continue;
+        candidates.push([r, c]);
+      }
+    }
+    // Partial Fisher-Yates so the same seed always selects the same cells.
+    for (let i = 0; i < candidates.length; i++) {
+      const j = i + Math.floor(rng() * (candidates.length - i));
+      const tmp = candidates[i]; candidates[i] = candidates[j]; candidates[j] = tmp;
+    }
+    for (let i = 0; i < Math.min(count, candidates.length); i++) {
+      blocked.add(key(candidates[i][0], candidates[i][1]));
+    }
+    return blocked;
+  }
+
   // ---- Board building helpers ----
   // A cell may not be placed with a type that would immediately complete a run:
   // a 3-in-a-row horizontally or vertically, or a diagonal run of 4 (three cells
@@ -227,35 +268,58 @@
   }
 
   // ---- Gravity + refill ----
-  function applyGravity(grid, size, makeGem) {
+  // With an optional `blocked` set, gravity flows within each contiguous
+  // run of non-blocked cells in a column — a rock splits the column into
+  // segments and gems never cross the rock. Blocked cells stay null (never
+  // move into, never get a gem).
+  function applyGravity(grid, size, makeGem, blockedSet) {
+    const blocked = blockedSet || EMPTY_SET;
+    const isBlocked = (r, c) => blocked.has(key(r, c));
     for (let c = 0; c < size; c++) {
-      let writeRow = size - 1;
-      for (let r = size - 1; r >= 0; r--) {
-        if (grid[r][c]) {
-          if (writeRow !== r) {
-            grid[writeRow][c] = grid[r][c];
-            grid[r][c] = null;
+      let segmentEnd = size - 1;
+      while (segmentEnd >= 0) {
+        // Skip rock cells at the bottom of the column.
+        while (segmentEnd >= 0 && isBlocked(segmentEnd, c)) segmentEnd--;
+        if (segmentEnd < 0) break;
+        // Find the start of the segment: walk up while the cell above is live.
+        let segmentStart = segmentEnd;
+        while (segmentStart > 0 && !isBlocked(segmentStart - 1, c)) segmentStart--;
+        // Segment = [segmentStart, segmentEnd]. Pack gems down within it.
+        let writeRow = segmentEnd;
+        for (let r = segmentEnd; r >= segmentStart; r--) {
+          if (grid[r][c]) {
+            if (writeRow !== r) {
+              grid[writeRow][c] = grid[r][c];
+              grid[r][c] = null;
+            }
+            writeRow--;
           }
-          writeRow--;
         }
-      }
-      for (let r = writeRow; r >= 0; r--) {
-        grid[r][c] = makeGem();
+        // Fill the remaining (top) rows of the segment with new gems.
+        for (let r = writeRow; r >= segmentStart; r--) {
+          grid[r][c] = makeGem();
+        }
+        segmentEnd = segmentStart - 1; // continue above the rock
       }
     }
   }
 
   // ---- Possible move detection ----
-  function hasPossibleMove(grid, size) {
+  // An optional `blocked` set excludes rocks: swaps touching a blocked cell
+  // are skipped entirely (a swap that lands on a rock is impossible).
+  function hasPossibleMove(grid, size, blockedSet) {
+    const blocked = blockedSet || EMPTY_SET;
+    const isLive = (r, c) => inBounds(r, c, size) && !blocked.has(key(r, c));
     for (let r = 0; r < size; r++) {
       for (let c = 0; c < size; c++) {
-        if (c + 1 < size) {
+        if (!isLive(r, c)) continue;
+        if (c + 1 < size && isLive(r, c + 1)) {
           swap(grid, r, c, r, c + 1);
           const ok = findMatches(grid, size).matched.size > 0;
           swap(grid, r, c, r, c + 1);
           if (ok) return true;
         }
-        if (r + 1 < size) {
+        if (r + 1 < size && isLive(r + 1, c)) {
           swap(grid, r, c, r + 1, c);
           const ok = findMatches(grid, size).matched.size > 0;
           swap(grid, r, c, r + 1, c);
@@ -279,9 +343,10 @@
   //   'd-' = slope -1), both directions, through the birth cell.
   // `rainbow` -> every cell containing a gem of the SAME TYPE as the birth cell
   //   anywhere on the board (dir: null).
-  function collectSpecialClears(matched, grid, size) {
+  function collectSpecialClears(matched, grid, size, blockedSet) {
     const extra = new Set();
     if (!matched || !grid) return extra;
+    const blocked = blockedSet || EMPTY_SET;
     for (const k of matched) {
       const [r, c] = k.split('-').map(Number);
       const gem = grid[r]?.[c];
@@ -332,6 +397,12 @@
             if (grid[r2]?.[c2]?.type === type) extra.add(key(r2, c2));
           }
         }
+      }
+    }
+    // Rocks are never cleared by a blast — drop any blast cells that land on one.
+    if (blocked.size) {
+      for (const k of [...extra]) {
+        if (blocked.has(k)) extra.delete(k);
       }
     }
     return extra;
@@ -400,18 +471,24 @@
   // result has no legal move (rare — a dead board is possible even with
   // no immediate matches), fall back to a deterministic, verified board
   // (see makeFallbackBoard). Requires gemTypes >= 3, size >= 2.
-  function buildBoard(size, gemTypes, randomFn) {
+  function buildBoard(size, gemTypes, randomFn, blockedSet) {
     if (!Number.isInteger(size) || size < 2) {
       throw new Error(`buildBoard: size must be an integer >= 2 (got ${size})`);
     }
     if (!Number.isInteger(gemTypes) || gemTypes < 3) {
       throw new Error(`buildBoard: gemTypes must be an integer >= 3 (got ${gemTypes})`);
     }
+    const blocked = blockedSet || EMPTY_SET;
     const grid = [];
     for (let r = 0; r < size; r++) {
       const row = [];
       grid.push(row); // push first so createsMatchAt can read this row while filling it
       for (let c = 0; c < size; c++) {
+        if (blocked.has(key(r, c))) {
+          // Rock cells never contain gems — leave null.
+          row.push(null);
+          continue;
+        }
         const allowed = [];
         for (let t = 0; t < gemTypes; t++) {
           if (!createsMatchAt(grid, r, c, t)) allowed.push(t);
@@ -423,8 +500,8 @@
         row.push(gem(allowed.length ? allowed[Math.min(idx, allowed.length - 1)] : 0));
       }
     }
-    if (hasPossibleMove(grid, size)) return grid;
-    return makeFallbackBoard(size, gemTypes);
+    if (hasPossibleMove(grid, size, blocked)) return grid;
+    return makeFallbackBoard(size, gemTypes, blocked);
   }
 
   // ---- Fallback board ----
@@ -436,12 +513,17 @@
   // NOTE: plain repeating patterns are all dead boards (no legal move) — do NOT
   // use one as the fallback; and a pattern that is constant along a diagonal
   // would trip the new diagonal-run detection.
-  function makeFallbackBoard(size, gemTypes) {
+  function makeFallbackBoard(size, gemTypes, blockedSet) {
+    const blocked = blockedSet || EMPTY_SET;
     const grid = [];
     for (let r = 0; r < size; r++) {
       const row = [];
       grid.push(row); // push first so createsMatchAt can read this row while filling it
       for (let c = 0; c < size; c++) {
+        if (blocked.has(key(r, c))) {
+          row.push(null); // rocks never contain gems
+          continue;
+        }
         const allowed = [];
         for (let t = 0; t < gemTypes; t++) {
           if (!createsMatchAt(grid, r, c, t)) allowed.push(t);
@@ -453,10 +535,12 @@
     }
     if (size >= 3 && gemTypes >= 3) {
       const bottom = size - 1;
-      grid[bottom][0] = gem(2);
-      grid[bottom][1] = gem(2);
-      grid[bottom][2] = gem((2 + 1) % gemTypes);
-      grid[size - 2][2] = gem(2);
+      // Trap cells are never rocks (placeRocks keeps the trap corner clear),
+      // but skip defensively if a future caller blocks them.
+      if (!blocked.has(key(bottom, 0))) grid[bottom][0] = gem(2);
+      if (!blocked.has(key(bottom, 1))) grid[bottom][1] = gem(2);
+      if (!blocked.has(key(bottom, 2))) grid[bottom][2] = gem((2 + 1) % gemTypes);
+      if (!blocked.has(key(size - 2, 2))) grid[size - 2][2] = gem(2);
     }
     return grid;
   }
@@ -478,7 +562,7 @@
   }
 
   const api = {
-    key, findMatches, scoreFor, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, resolveSpecials, specialFor, makeGrid, gem, buildBoard, makeFallbackBoard,
+    key, findMatches, scoreFor, addRun, popSet, createsMatchAt, inBounds, swap, applyGravity, hasPossibleMove, collectSpecialClears, resolveSpecials, specialFor, makeGrid, gem, buildBoard, makeFallbackBoard, placeRocks,
   };
 
   root.JewelEngine = api;

@@ -280,6 +280,26 @@
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
     }
 
+    /* Rock cells (FEAT-19) — permanent stage obstacles. A dark stony cell with
+       a rock glyph; they never contain gems and gravity never crosses them. */
+    .cell.rock {
+      background: radial-gradient(circle at 35% 30%, #5a4030 0%, #2a1e14 55%, #16110c 100%);
+      border: 1px solid rgba(90, 60, 40, 0.7);
+      box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.65), 0 0 6px rgba(0, 0, 0, 0.4);
+    }
+
+    .cell.rock::after {
+      content: "🪨";
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: calc(var(--cell) * 0.5);
+      opacity: 0.9;
+      pointer-events: none;
+    }
+
     .gem {
       position: absolute;
       inset: 0;
@@ -630,6 +650,51 @@
       font-weight: 800;
       color: var(--neon-green);
       text-shadow: 0 0 10px var(--neon-green);
+    }
+
+    /* Credits block (FEAT-19) — shown on the win overlay. */
+    .credits {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 11px;
+      line-height: 1.6;
+      opacity: 0.9;
+      color: #fff;
+    }
+
+    .credits .credits-small {
+      font-size: 8px;
+      opacity: 0.7;
+      letter-spacing: 0.5px;
+    }
+
+    /* Secondary button row (FEAT-19) — shown on the fail overlay only. */
+    .overlay-secondary {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: 340px;
+    }
+
+    .overlay-secondary button {
+      font-size: 11px;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(77, 208, 255, 0.5);
+      background: rgba(77, 208, 255, 0.08);
+      box-shadow: 0 0 10px rgba(77, 208, 255, 0.25);
+      color: #fff;
+    }
+
+    .overlay-secondary button:hover {
+      background: rgba(77, 208, 255, 0.22);
+      box-shadow: 0 0 16px rgba(77, 208, 255, 0.45);
+    }
+
+    .overlay-secondary button:active {
+      transform: scale(0.96);
     }
 
     .overlay button,
@@ -1099,7 +1164,16 @@
           <p id="ov-text">Swap neighboring cats to line up 3 or more of the same color. Bigger matches and chains score
             big!</p>
           <div class="final-score hidden" id="final-score">0</div>
+          <div class="credits hidden" id="credits-block">
+            <p>🎉 Congratulations!</p>
+            <p>You cleared all 10 stages.</p>
+            <p class="credits-small">Jewel Blast · a vanilla-JS match-3 · zero dependencies</p>
+          </div>
           <button id="start-btn">▶ Start</button>
+          <div class="overlay-secondary hidden" id="overlay-secondary">
+            <button id="continue-btn">▶ Continue</button>
+            <button id="new-game-btn">✨ New game</button>
+          </div>
         </div>
 
         <!-- Modal menu (Options / Help). Shared container; two panels inside.
@@ -1109,9 +1183,9 @@
           <div class="menu-panel hidden" id="options-panel">
             <div class="menu-body">
               <h2>⚙ Options</h2>
-              <label class="option-row" for="timer-toggle">
-                <input type="checkbox" id="timer-toggle" checked />
-                <span>⏱ Timer <small>Stops the clock — the run runs forever and the display shows ∞</small></span>
+              <label class="option-row" for="time-attack-toggle">
+                <input type="checkbox" id="time-attack-toggle" />
+                <span>⏱ Time Attack! <small>Real-time countdown per stage — time out fails the level</small></span>
               </label>
               <label class="option-row" for="sound-toggle">
                 <input type="checkbox" id="sound-toggle" checked />
