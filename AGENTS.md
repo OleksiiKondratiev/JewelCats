@@ -56,7 +56,7 @@ There is no lint, type-check or build command; do not invent one. `game.js`, `in
 - Navigates to the served game (`JEWELCATS_URL`, default `http://127.0.0.1:5500/index.html` — a static
   server must be running, e.g. `python3 -m http.server 5500`).
 - Clicks the real Start button, checks the board renders (64 cells, all filled, ≥3 types), the HUD
-  shows 20 moves / 60s / score 0, and the start overlay hides.
+  shows 30 moves / ∞ timer / score 0, and the start overlay hides.
 - Performs real input (select → tap), then a deterministic FEAT-03 special spawn: the real engine
   (`window.JewelEngine`) picks the best adjacent swap whose result spawns a cross / diagonal / rainbow,
   the script performs that swap with real mouse events, and the live DOM + screenshot confirm the

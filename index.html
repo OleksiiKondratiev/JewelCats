@@ -652,6 +652,31 @@
       text-shadow: 0 0 10px var(--neon-green);
     }
 
+    /* FEAT-21: congrats score block — stage score + run total on the
+       stage-clear and win overlays. */
+    .stage-scores {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 230px;
+    }
+
+    .stage-scores .score-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 16px;
+      font-size: 13px;
+      opacity: 0.95;
+    }
+
+    .stage-scores .score-line strong {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--neon-green);
+      text-shadow: 0 0 10px var(--neon-green);
+    }
+
     /* Credits block (FEAT-19) — shown on the win overlay. */
     .credits {
       display: flex;
@@ -1002,34 +1027,8 @@
   }
   .option-row small { color: #b0a5cc; font-size: 0.8rem; }
 
-  /* FEAT-16: max-moves slider — four stops (10 / 20 / 40 / ∞). */
-  .slider-row {
-    flex-wrap: wrap;
-    padding: 0.6rem 0.75rem;
-  }
-  .slider-row input[type='range'] {
-    flex: 1 1 100%;
-    width: 100%;
-    accent-color: #a78bfa;
-    cursor: pointer;
-    margin: 0.1rem 0 0.2rem;
-  }
-  .slider-row .slider-value {
-    color: #8ee6ff;
-    font-weight: 700;
-    font-size: 1rem;
-    min-width: 2.2rem;
-    text-align: right;
-  }
-  .slider-ticks {
-    display: flex;
-    justify-content: space-between;
-    padding: 0 0.6rem;
-    margin: -0.4rem 0 0.2rem;
-    color: #b0a5cc;
-    font-size: 0.7rem;
-  }
-  .slider-ticks span:last-child { color: #8ee6ff; }
+  /* FEAT-16 max-moves slider styles removed with the control (FEAT-21):
+     per-stage move budgets replace the global Options cap. */
 
   /* FEAT-18: music theme picker — <select> row inside the Options menu. */
   .select-row {
@@ -1162,7 +1161,13 @@
         <div class="overlay" id="overlay">
           <h2 id="ov-title">Ready for the Neon?</h2>
           <p id="ov-text">Swap neighboring cats to line up 3 or more of the same color. Bigger matches and chains score
-            big!</p>
+            big! Each of the 10 stages has its own goal — matches, points and a move limit. Clear the goal to advance.</p>
+          <!-- FEAT-21: congrats score block — stage score + run total, shown on
+               the stage-clear and win overlays. -->
+          <div class="stage-scores hidden" id="stage-scores">
+            <div class="score-line"><span>Stage score</span><strong id="congrats-stage-score">0</strong></div>
+            <div class="score-line"><span>Total score</span><strong id="congrats-total-score">0</strong></div>
+          </div>
           <div class="final-score hidden" id="final-score">0</div>
           <div class="credits hidden" id="credits-block">
             <p>🎉 Congratulations!</p>
@@ -1203,12 +1208,8 @@
                 <input type="checkbox" id="mute-all-toggle" />
                 <span>🔇 Mute all <small>Silences sound and music at once — a master switch</small></span>
               </label>
-              <label class="option-row slider-row" for="max-moves-slider">
-                <input type="range" id="max-moves-slider" min="0" max="3" step="1" value="1" />
-                <span>🎮 Moves <small>Caps the number of moves per run — off runs forever</small></span>
-                <span class="slider-value" id="max-moves-value">20</span>
-              </label>
-              <div class="slider-ticks" aria-hidden="true"><span>10</span><span>20</span><span>40</span><span>∞</span></div>
+              <!-- FEAT-16 max-moves slider removed (FEAT-21): each stage now
+                   carries its own move budget in the STAGES table. -->
               <button class="reset-btn" id="reset-high-score-btn" type="button">🗑 Reset high score</button>
             </div>
             <button class="menu-close" id="options-close-btn">✕ Close</button>
