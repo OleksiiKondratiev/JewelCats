@@ -1,5 +1,10 @@
 # FEAT-16 — Max-moves slider in Options (10 / 20 / 40 / off)
 
+> **Superseded by [FEAT-21](level-progression.md) (2026-12-09).** The global Options move cap
+> cannot express a progressively harder ladder, so every stage now carries its own move budget
+> in the `STAGES` table. The slider markup, CSS, wiring and browser-pass checks were removed;
+> this doc is kept for history.
+
 | Field | Value |
 |---|---|
 | ID | FEAT-16 |

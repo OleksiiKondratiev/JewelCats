@@ -9,10 +9,6 @@
   // ---- Config ----
   const SIZE = 8;                 // 8x8 grid
   const GEM_TYPES = 6;            // number of jewel colors
-  // FEAT-16: max moves per stage — chosen in Options (10 / 20 / 40 / off).
-  // `null` = no limit (off). Default 20. Persists across runs (not per-stage).
-  // Note: the max-moves cap is applied per stage (each stage entry resets it).
-  let maxMoves = 20;
   // ---- Scoring rule (single, documented here; engine.js scoreFor() is the implementation) ----
   // points = clearedCells × MATCH_BASE × (1 + chain × CHAIN_BONUS / 100)
   // `clearedCells` = the size of clearAll (the set actually removed):
@@ -27,22 +23,32 @@
   // private-browsing / disabled storage falls back to 0 and never persists.
   const HIGH_SCORE_KEY = 'jewelcats.highscore';
 
-  // ---- 10-stage ladder (FEAT-19) ----
+  // ---- 10-stage ladder (FEAT-19 / FEAT-21) ----
   // Each stage has a gate (matches + optional points scored in the stage), a
-  // rock count (stage 5+) and a Time Attack budget. Rocks are derived
-  // deterministically from (runSeed, stageIndex) via the engine's placeRocks.
-  // A stage clears only when EVERY gate condition is met when the board settles.
+  // per-stage move budget, a rock count and a Time Attack budget. Rocks are
+  // derived deterministically from (runSeed, stageIndex) via the engine's
+  // placeRocks. A stage clears only when EVERY gate condition is met when the
+  // board settles.
+  // FEAT-21 retune: the ladder is progressively harder so a full run takes
+  // ~45–60 minutes instead of ~4–5. Match gates grow superlinearly while move
+  // budgets grow slower — the matches-per-move the player needs rises from
+  // 0.6 (stage 1, forgiving) to ~1.6 (stage 10, demands chains + specials).
+  // Points gates (from stage 2) push scoring efficiency; rocks (from stage 3)
+  // shrink the playable board. A plain 3-swap scores ~180 pts and counts as
+  // 1 match (floor(clearedCells / 3)), so the point gates track ~160–260 pts
+  // per required match — reachable, but only with chains, big matches and
+  // special detonations.
   const STAGES = [
-    { matches: 6,  points: 0,   rocks: 0,  timeAttack: 120 },   // stage 1
-    { matches: 8,  points: 0,   rocks: 0,  timeAttack: 120 },   // stage 2
-    { matches: 10, points: 0,   rocks: 0,  timeAttack: 120 },   // stage 3
-    { matches: 12, points: 0,   rocks: 0,  timeAttack: 150 },   // stage 4
-    { matches: 14, points: 300, rocks: 3,  timeAttack: 180 },   // stage 5
-    { matches: 16, points: 400, rocks: 4,  timeAttack: 180 },   // stage 6
-    { matches: 18, points: 500, rocks: 6,  timeAttack: 240 },   // stage 7
-    { matches: 20, points: 600, rocks: 7,  timeAttack: 300 },   // stage 8
-    { matches: 22, points: 700, rocks: 8,  timeAttack: 360 },   // stage 9
-    { matches: 25, points: 800, rocks: 10, timeAttack: 360 },   // stage 10
+    { matches: 18,  points: 0,     rocks: 0,  moves: 30, timeAttack: 200 },  // stage 1
+    { matches: 26,  points: 4500,  rocks: 0,  moves: 34, timeAttack: 225 },  // stage 2
+    { matches: 34,  points: 6000,  rocks: 2,  moves: 38, timeAttack: 250 },  // stage 3
+    { matches: 44,  points: 8500,  rocks: 3,  moves: 44, timeAttack: 290 },  // stage 4
+    { matches: 55,  points: 11000, rocks: 4,  moves: 50, timeAttack: 330 },  // stage 5
+    { matches: 67,  points: 14500, rocks: 5,  moves: 56, timeAttack: 370 },  // stage 6
+    { matches: 81,  points: 18500, rocks: 6,  moves: 62, timeAttack: 410 },  // stage 7
+    { matches: 98,  points: 23000, rocks: 8,  moves: 70, timeAttack: 460 },  // stage 8
+    { matches: 117, points: 29000, rocks: 10, moves: 78, timeAttack: 510 },  // stage 9
+    { matches: 141, points: 36000, rocks: 12, moves: 88, timeAttack: 580 },  // stage 10
   ];
 
   // ---- Time Attack persistence (FEAT-19) ----
@@ -88,9 +94,10 @@
   const optionsCloseBtn = document.getElementById('options-close-btn');
   const helpCloseBtn = document.getElementById('help-close-btn');
   const timeAttackToggle = document.getElementById('time-attack-toggle');
-  const maxMovesSlider = document.getElementById('max-moves-slider');
-  const maxMovesValue = document.getElementById('max-moves-value');
   const creditsBlock = document.getElementById('credits-block');
+  const stageScoresBlock = document.getElementById('stage-scores');
+  const congratsStageScoreEl = document.getElementById('congrats-stage-score');
+  const congratsTotalScoreEl = document.getElementById('congrats-total-score');
   const overlaySecondary = document.getElementById('overlay-secondary');
   const continueBtn = document.getElementById('continue-btn');
   const newGameBtn = document.getElementById('new-game-btn');
@@ -114,7 +121,8 @@
   // Explicit game state machine: 'idle' (boot) -> 'playing' -> 'paused' -> 'over'
   let state = 'idle';
   // What put the overlay on screen — drives the overlay's primary CTA.
-  // 'idle' (start / continue), 'paused' (resume), 'failed' (retry), 'won' (new game).
+  // 'idle' (start / continue), 'paused' (resume), 'cleared' (next stage),
+  // 'failed' (retry), 'won' (new game).
   let lastResult = 'idle';
   // Monotonic run token: every scheduled async step captures it and no-ops
   // once it changes (pause / stage fail / advance / new game). BUG-006.
@@ -232,11 +240,23 @@
     if (s.points > 0 && stageScore < s.points) return false;
     return true;
   }
+  // FEAT-21: the hint line doubles as the stage-rules readout — it shows the
+  // gate progress (matches and points made vs. required) after every settle,
+  // so the player always knows what is left. The move budget lives in the HUD
+  // Moves cell; the congrats / fail overlays restate the full rules.
   function stageGoalLabel() {
     const s = currentStage();
-    const parts = [`${s.matches} match${s.matches === 1 ? '' : 'es'}`];
+    const parts = [`${stageMatches}/${s.matches} matches`];
+    if (s.points > 0) parts.push(`${stageScore}/${s.points} pts`);
+    return `Goal: ${parts.join(' · ')}`;
+  }
+
+  // The NEXT stage's rules in one line — shown on the congrats window.
+  function nextStageGoalLabel() {
+    const s = STAGES[stageIndex + 1];
+    const parts = [`${s.matches} matches`];
     if (s.points > 0) parts.push(`${s.points} pts`);
-    return `Goal: ${parts.join(' + ')}`;
+    return `${parts.join(' + ')} in ${s.moves} moves`;
   }
 
   // A gem: { type: 0..GEM_TYPES-1, special: null | 'line' | 'bomb' | 'cross' | 'diagonal' | 'rainbow', dir: null | 'h' | 'v' | 'd+' | 'd-', id }
@@ -1206,7 +1226,7 @@
   function startStage() {
     stageScore = 0;
     stageMatches = 0;
-    moves = maxMoves ?? Infinity;
+    moves = currentStage().moves;   // FEAT-21: per-stage move budget
     // Time Attack (FEAT-19): the clock resets fresh on every stage entry. When
     // Time Attack is off the run never ends on timeout and the HUD shows ∞.
     if (timeAttack) {
@@ -1241,7 +1261,7 @@
     score = run.runTotal ?? 0;
     stageScore = run.stageScore ?? 0;
     stageMatches = run.stageMatches ?? 0;
-    moves = run.moves ?? (maxMoves ?? Infinity);
+    moves = run.moves ?? currentStage().moves;
     timeLeft = run.timeLeft ?? Infinity;
     timeAttackRunning = !!run.timeAttackRunning;
     blockedSet = E.placeRocks(SIZE, currentStage().rocks, rockSeed());
@@ -1266,6 +1286,9 @@
     overlay.classList.add('hidden');
     music.start();
     updateButtons();
+    // A saved run whose gate was already met (the tab closed on a congrats
+    // window) re-shows the congrats instead of replaying a cleared stage.
+    if (stageGateMet()) onStageCleared();
   }
 
   // Retry the failed stage fresh (same stage index, fresh clock, fresh board) —
@@ -1286,6 +1309,7 @@
   }
 
   // A stage cleared — advance to the next stage, or win on the final stage.
+  // Called by the congrats window's Continue CTA (FEAT-21).
   function advanceStage() {
     if (stageIndex + 1 >= STAGES.length) {
       winStage();
@@ -1295,6 +1319,48 @@
     runId++;                    // cancel any in-flight cascade for this stage
     startStage();
     updateButtons();
+  }
+
+  // FEAT-21: the gate was met — celebrate. Stages 1–9 get a congrats window
+  // (fanfare + stage score + run total + Continue CTA); the final stage goes
+  // straight to the win overlay. Replaces the FEAT-19 ~1.2s auto-advance beat.
+  function onStageCleared() {
+    if (stageIndex + 1 >= STAGES.length) {
+      winStage();
+      return;
+    }
+    showStageCleared();
+  }
+
+  // The congrats window (FEAT-21): fanfare, this stage's score, the run total,
+  // the next stage's rules, and a Continue CTA. The cleared stage stays saved,
+  // so Continue after a tab restore re-shows this window instead of replaying
+  // the cleared board. The Time Attack clock stops here — the stage is over.
+  function showStageCleared() {
+    if (state === 'over') return;
+    hideMenu();
+    // Keep the saved run FIRST — saveRun() only persists in-progress stages,
+    // so it must run before the state machine flips to 'over'.
+    saveRun();
+    state = 'over';
+    lastResult = 'cleared';
+    runId++;                    // cancel any in-flight cascade / pending step
+    clearInterval(timerId);
+    timeAttackRunning = false;  // the clock never runs on a cleared stage
+    busy = true;
+    deselect();
+    sfx.stageComplete();        // FEAT-15 fanfare on every stage clear
+    ovTitle.textContent = `🎉 Stage ${stageIndex + 1} cleared!`;
+    ovText.textContent = `Next: Stage ${stageIndex + 2} — ${nextStageGoalLabel()}`;
+    congratsStageScoreEl.textContent = stageScore;
+    congratsTotalScoreEl.textContent = score;
+    stageScoresBlock.classList.remove('hidden');
+    ovFinal.classList.add('hidden');
+    creditsBlock.classList.add('hidden');
+    overlaySecondary.classList.add('hidden');
+    startBtn.textContent = 'Continue →';
+    updateButtons();
+    overlay.classList.remove('hidden');
   }
 
   // A stage failed — moves ran out, Time Attack elapsed, or no swap remains.
@@ -1318,9 +1384,15 @@
     if (score > highScore) highScore = score;
     saveHighScore();
     ovTitle.textContent = title;
-    ovText.textContent = 'Stage not cleared — retry, restore a run, or start a fresh one. 🐾';
+    // FEAT-21: restate the stage rules and how far the player got — the fail
+    // overlay doubles as the rules readout.
+    const s = currentStage();
+    const goal = `${s.matches} matches${s.points > 0 ? ` + ${s.points} pts` : ''} in ${s.moves} moves`;
+    const made = `${stageMatches} matches${s.points > 0 ? ` and ${stageScore} pts` : ''}`;
+    ovText.textContent = `Stage not cleared — the goal was ${goal}; you made ${made}. Retry, restore a run, or start a fresh one. 🐾`;
     ovFinal.textContent = score;
     ovFinal.classList.remove('hidden');
+    stageScoresBlock.classList.add('hidden');
     creditsBlock.classList.add('hidden');
     overlaySecondary.classList.remove('hidden');
     continueBtn.classList.toggle('hidden', !savedRun);
@@ -1348,8 +1420,12 @@
     music.start();               // FEAT-05/19: fresh music track on the win celebration
     ovTitle.textContent = '🎉 You won!';
     ovText.textContent = 'All 10 stages cleared — nice run.';
-    ovFinal.textContent = score;
-    ovFinal.classList.remove('hidden');
+    // FEAT-21: the win overlay is the final congrats window — it shows the
+    // final stage's score and the run total (same block as the stage congrats).
+    congratsStageScoreEl.textContent = stageScore;
+    congratsTotalScoreEl.textContent = score;
+    stageScoresBlock.classList.remove('hidden');
+    ovFinal.classList.add('hidden');
     creditsBlock.classList.remove('hidden');
     overlaySecondary.classList.add('hidden');
     continueBtn.classList.add('hidden');
@@ -1442,6 +1518,7 @@
       ovTitle.textContent = 'Paused ⏸';
       ovText.textContent = 'Take a break — your progress is safe. 🐾';
       ovFinal.classList.add('hidden');
+      stageScoresBlock.classList.add('hidden');
     }
     updateButtons();
   }
@@ -1468,9 +1545,9 @@
         }, 300);
       } else if (stageGateMet()) {
         setTimeout(() => {
-          if (state === 'playing') advanceStage();
+          if (state === 'playing') onStageCleared();
         }, 300);
-      } else if (maxMoves !== null && moves <= 0) {
+      } else if (moves <= 0) {
         setTimeout(() => {
           if (state === 'playing') failStage('🚫 Out of moves!');
         }, 300);
@@ -1642,20 +1719,17 @@
         }, 300);
         return;
       }
-      // Gate met — celebrate for ~1.2s (clicks frozen, hint line announces the
-      // clear), then auto-advance. A pause during the beat bumps runId and
-      // cancels the advance; resumeGame re-checks the gate on resume.
+      // Gate met — FEAT-21 congrats window: fanfare + stage score + run total
+      // + Continue CTA (the final stage goes straight to the win overlay).
+      // Replaces the FEAT-19 ~1.2s auto-advance beat. resumeGame re-checks the
+      // gate on resume, so a pause can never swallow the celebration.
       if (stageGateMet()) {
-        busy = true;   // no swaps on a stage that is about to advance
-        if (hintEl) hintEl.textContent = 'Stage cleared! 🐾';
-        setTimeout(() => {
-          if (myRun !== runId) return;   // paused / over — no-op
-          advanceStage();
-        }, 1200);
+        busy = true;   // no swaps on a stage that just cleared
+        onStageCleared();
         return;
       }
       // Moves exhausted — fail the level.
-      if (maxMoves !== null && moves <= 0) {
+      if (moves <= 0) {
         setTimeout(() => {
           if (myRun !== runId) return;   // paused / over — no-op
           failStage('🚫 Out of moves!');
@@ -1837,9 +1911,11 @@
   // ---- Wiring ----
   // Overlay CTA (big button): dispatch by what put the overlay on screen.
   // idle -> continue a saved run (default when one exists) else a fresh run;
-  // paused -> resume; failed -> retry this stage fresh; won -> fresh run.
+  // paused -> resume; cleared -> next stage (FEAT-21); failed -> retry this
+  // stage fresh; won -> fresh run.
   startBtn.addEventListener('click', () => {
     if (state === 'paused') { resumeGame(); return; }
+    if (lastResult === 'cleared') { advanceStage(); return; }
     if (lastResult === 'failed') { retryStage(); return; }
     if (lastResult === 'won') { startGame(); return; }
     // idle (or any other over state without a failed/won flag):
@@ -1886,19 +1962,9 @@
     updateHud();
   });
 
-  // Max-moves slider (FEAT-16): four stops — 10 / 20 / 40 / off (∞). Persists
-  // across runs (module-level state, not per-run); applies to the next fresh run.
-  const MAX_MOVES_STOPS = [10, 20, 40, null];
-  function applyMaxMoves() {
-    maxMoves = MAX_MOVES_STOPS[+maxMovesSlider.value];
-    maxMovesValue.textContent = maxMoves === null ? '∞' : maxMoves;
-  }
-  maxMovesSlider.addEventListener('input', applyMaxMoves);
-  function syncMaxMoves() {
-    maxMovesSlider.value = String(MAX_MOVES_STOPS.indexOf(maxMoves));
-    maxMovesValue.textContent = maxMoves === null ? '∞' : maxMoves;
-  }
-  applyMaxMoves();   // reflect the default stop on boot
+  // FEAT-16 max-moves slider removed (FEAT-21): per-stage move budgets in the
+  // STAGES table replace the global Options cap — a single global limit cannot
+  // express a progressively harder ladder.
 
   // Sound toggle (FEAT-04): flips the procedural sound layer on/off. Persists
   // across runs (not per-run) — the master sound control alongside the timer.
@@ -1996,7 +2062,6 @@
     soundToggle.checked = sfx.isEnabled();
     musicToggle.checked = music.isEnabled();
     muteAllToggle.checked = muteAll;
-    syncMaxMoves();
     musicThemeSelect.value = music.getTheme();
   }
 
@@ -2017,7 +2082,7 @@
   buildBoard();
   renderBoard();
   renderHelpDemos();
-  moves = maxMoves ?? Infinity;
+  moves = STAGES[0].moves;   // FEAT-21: per-stage move budget (preview HUD)
   timeAttackRunning = false;
   timeLeft = Infinity;
   updateHud();

@@ -3,7 +3,7 @@
 Plans for the requested improvements (items 1–13, plus the Options/Help menu layout
 addition). Each file is an independent plan — one feature per doc — grounded in the current
 engine/game code. FEAT-01 through FEAT-08 are implemented (2026-11-28); FEAT-09 through
-FEAT-18 are done (2026-11-29/30); FEAT-19 is done (2026-12-02).
+FEAT-18 are done (2026-11-29/30); FEAT-19 is done (2026-12-02); FEAT-21 is done (2026-12-09).
 
 ## Board
 
@@ -24,10 +24,11 @@ FEAT-18 are done (2026-11-29/30); FEAT-19 is done (2026-12-02).
 | [FEAT-13](stages-are-new-game.md) | Stages start as the new game (HUD shows Stage 1) | #8 | **Done (e2541d3)** | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) | [#25](https://github.com/OleksiiKondratiev/JewelCats/issues/25) |
 | [FEAT-14](music-theme.md) | More fun background music (jewel blast / cats theme) | #9 | **Done (38146f7)** | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#28](https://github.com/OleksiiKondratiev/JewelCats/issues/28) |
 | [FEAT-15](sfx-richer.md) | Richer sound effects (jewel blast / cats theme) | #10 | **Done (1467769)** | `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#34](https://github.com/OleksiiKondratiev/JewelCats/issues/34) |
-| [FEAT-16](max-moves-slider.md) | Max-moves slider in Options (10/20/40/off) | #11 | **Done (1825ff0)** | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#35](https://github.com/OleksiiKondratiev/JewelCats/issues/35) |
+| [FEAT-16](max-moves-slider.md) | Max-moves slider in Options (10/20/40/off) | #11 | **Superseded by FEAT-21** (was Done 1825ff0) | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#35](https://github.com/OleksiiKondratiev/JewelCats/issues/35) |
 | [FEAT-17](help-pictures.md) | Help menu with proper pictures | #12 | **Done (c32df46)** | `index.html`, `game.js` | Automated browser pass (`node scripts/browser-pass.js`) | [#27](https://github.com/OleksiiKondratiev/JewelCats/issues/27) |
 | [FEAT-18](melodic-audio.md) | Premium melodic audio: 4 themes, reverb/echo bus, per-type SFX + Music theme picker | #13 | Done (rewrite pass) | `game.js`, `index.html` | Automated browser pass (`node scripts/browser-pass.js`) — 53/53 | [#37](https://github.com/OleksiiKondratiev/JewelCats/issues/37) |
 | [FEAT-19](ten-stages.md) | Ten fresh-board stages with gates, obstacles and Time Attack | #40 | Done (2026-12-02) | `engine.js`, `game.js`, `index.html` | Unit suite + browser pass (`node scripts/browser-pass.js`) | [#40](https://github.com/OleksiiKondratiev/JewelCats/issues/40) |
+| [FEAT-21](level-progression.md) | Level progression: congrats windows, goal HUD, per-stage move budgets, harder ladder | Level progression | Done (2026-12-09) | `game.js`, `index.html`, `scripts/browser-pass.js` | Automated browser pass (`node scripts/browser-pass.js`) | — (no gh CLI; mirrored in the PR) |
 
 ## How to use
 
