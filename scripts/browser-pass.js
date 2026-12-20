@@ -542,6 +542,49 @@ async function main() {
     // the new stage's gate progress (matches and points vs. required).
     const hint = await evaluate(`document.getElementById('hint-msg')?.textContent || ''`);
     check('FEAT-21: HUD hint shows stage-goal progress', /Goal: \d+\/26 matches · \d+\/4500 pts/.test(hint), `hint="${hint}"`);
+    // BUG-020 regression guard: HUD text alone masked a bricked stage — after
+    // Continue, `state` was still 'over' and every input was dropped. Prove
+    // stage 2 actually accepts input: a real tap must select a gem, and a
+    // real valid swap must consume a move.
+    const movesBefore = await evaluate(`document.getElementById('moves')?.textContent`);
+    const probe = await evaluate(`(() => {
+      const E = window.JewelEngine;
+      const cells = [...document.querySelectorAll('.cell')];
+      if (!cells.length) return null;
+      const size = Math.max(...cells.map((c) => +c.dataset.r)) + 1;
+      const grid = Array.from({ length: size }, () => Array.from({ length: size }, () => null));
+      for (const cell of cells) {
+        const img = cell.querySelector('.gem img');
+        const m = img?.getAttribute('alt')?.match(/Cat type ([0-9]+)/);
+        if (!m) return null;
+        grid[+cell.dataset.r][+cell.dataset.c] = { type: +m[1] };
+      }
+      for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+        for (const [dr, dc] of [[0, 1], [1, 0]]) {
+          const r2 = r + dr, c2 = c + dc;
+          if (r2 >= size || c2 >= size) continue;
+          if (!grid[r][c] || !grid[r2][c2] || grid[r][c].type === grid[r2][c2].type) continue;
+          const copy = grid.map((row) => row.map((cell) => (cell ? { type: cell.type } : null)));
+          const tmp = copy[r][c]; copy[r][c] = copy[r2][c2]; copy[r2][c2] = tmp;
+          if (E.findMatches(copy, size).matched.size > 0) return { r, c, r2, c2 };
+        }
+      }
+      return null;
+    })()`);
+    if (!probe) {
+      check('BUG-020: stage 2 accepts input after Continue (tap selects a gem)', false, 'no valid swap candidate on stage 2');
+    } else {
+      const pa = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${probe.r}"][data-c="${probe.c}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      const pb = await evaluate(`(() => { const el = document.querySelector('.cell[data-r="${probe.r2}"][data-c="${probe.c2}"]'); const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await clickAt(pa.x, pa.y);
+      await sleep(140);
+      const selectedNow = await evaluate(`document.querySelectorAll('.cell .gem.selected').length`);
+      check('BUG-020: stage 2 accepts input after Continue (tap selects a gem)', selectedNow === 1, `selected=${selectedNow}`);
+      await clickAt(pb.x, pb.y);
+      await waitForBoardStable();
+      const movesAfter = await evaluate(`document.getElementById('moves')?.textContent`);
+      check('BUG-020: stage 2 accepts input after Continue (valid swap consumes a move)', movesBefore !== movesAfter, `moves=${movesBefore}->${movesAfter}`);
+    }
   }
 
   // ---- Invalid swap (FEAT-15): a no-match swap fires the invalid path and the board stays put ----
