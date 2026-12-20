@@ -45,6 +45,7 @@ the source of truth for the full write-up; the issue carries the same content pl
 | [BUG-017](BUG-017-remove-option-note.md) | Remove the "High score persists…" option note | Low | UX | Fixed (714324c) | manual | [#30](https://github.com/OleksiiKondratiev/JewelCats/issues/30) |
 | [BUG-018](BUG-018-diagonal-symbol-flip.md) | Diagonal symbol slopes flipped — `.d-plus` says "/" but blasts "\"" | Medium | UX | Fixed (48fe7b6) | manual + browser pass | [#31](https://github.com/OleksiiKondratiev/JewelCats/issues/31) |
 | [BUG-019](BUG-019-mute-all-crashes-the-music-loop.md) | Mute all crashes the music loop — `pause` is not defined in the music module | Medium | UX | Fixed (7c571da) | manual + browser pass | [#36](https://github.com/OleksiiKondratiev/JewelCats/issues/36) |
+| [BUG-020](BUG-020-advance-stage-stays-over.md) | Continue after a cleared stage builds an unplayable board — `advanceStage()` leaves `state = 'over'`, so stage 2 rejects all input | High | State machine | Fixed (local, uncommitted) | headless-browser input probe (fails before / passes after) + browser pass | — (no `gh` CLI on this machine; open the mirrored issue with the PR) |
 
 
 ## Suggested fix order

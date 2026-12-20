@@ -1317,7 +1317,17 @@
     }
     stageIndex++;
     runId++;                    // cancel any in-flight cascade for this stage
+    // The congrats window put us in state 'over' / busy — a fresh stage must
+    // be playable. Every other stage entry (startGame / retryStage) sets
+    // state = 'playing' before startStage(); startStage() alone only resets
+    // busy, so without this the next stage built a board the input guard
+    // (state !== 'playing') rejected forever (BUG-020).
+    state = 'playing';
+    lastResult = 'idle';
+    selected = null;
+    hideMenu();
     startStage();
+    overlay.classList.add('hidden');
     updateButtons();
   }
 
